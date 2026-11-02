@@ -386,9 +386,12 @@ Way 的決定（2026-10-14）：訪客模式與 Apple 登入都做；訓練提�
 - `ios/App/App/PrivacyInfo.xcprivacy`（加入 `project.pbxproj` 的 Resources）：檢查過 `AppDelegate.swift` 與 `@capacitor/app`、`haptics`、`keyboard`、`status-bar` 的原生程式碼，都沒有用到需申報理由的 API，Capacitor 核心附帶的清單也是空的，因此 `NSPrivacyAccessedAPITypes` 為空。蒐集的資料依隱私權政策申報：電子郵件、姓名、使用者 ID、遊戲內容，皆與身分連結、用於 App 功能、不用於追蹤。
 - `Info.plist` 加 `ITSAppUsesNonExemptEncryption = NO`（只用 HTTPS），每次上傳不必再回答出口加密問題。
 - `appstore/listing.md`：App Store Connect 資料草稿（名稱、副標題、繁中與英文描述、關鍵字、類別建議、App 隱私問卷對照、審核備註）。描述避免醫療宣稱。
-- `appstore/screenshots/`：6.9 吋（iPhone 17 Pro Max 模擬器，1320×2868）8 張，訪客模式實際玩一局後拍攝，JPEG 無透明通道。
+- `appstore/screenshots/`：6.9 吋（iPhone 17 Pro Max 模擬器，1320×2868）8 張，訪客模式拍攝，JPEG 無透明通道。2026-11-02 全部重拍，結果頁數據來自 Way 實際玩的一局（成功率 70%、平均反應 0.58 秒）。
 - [x] 模擬器（iPhone 17 Pro Max，iOS 26.5，iOS 27.1 SDK）：建置成功，App 內含 `PrivacyInfo.xcprivacy`，`Info.plist` 的 `ITSAppUsesNonExemptEncryption` 為 false；App 可正常遊玩一局
-- [ ] 結果頁截圖的平均反應 10.73 秒偏慢（截圖時每題都先截圖再判斷），建議 Way 實際玩一局後重拍；紀錄頁只有一天的紀錄
+- [x] 結果頁截圖重拍（2026-11-02），不再是 10.73 秒的不自然數據
+- [ ] 紀錄頁截圖只有一天的紀錄，日曆偏空，可在累積幾天後重拍
+- 觀察（2026-11-02，模擬器）：按「開始」進入訓練時 WebContent 當機一次，當機位置在 JavaScriptCore 的 DFG 編譯器，WebView 重新載入也失敗而停在白畫面；重開 App 後恢復，本機資料未遺失，之後未再發生。未在實機重現，原因未確認。
+- 觀察（2026-11-02）：深色模式訓練頁看不到進度條底色（`ProgressIndicators.vue` 的 `bg-surface-dim` 與背景幾乎同色），未修改。
 - [ ] 隱私清單與隱私問卷要等第一次上傳後，在 App Store Connect 確認沒有警告
 - 觀察：訪客沒有頭像時，個人頁從 `api.dicebear.com` 載入預設頭像（`profile.vue:21`），與隱私權政策「無第三方服務」的說法不完全一致，之後可考慮改成 App 內建圖片（未修改）。
 

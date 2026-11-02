@@ -155,11 +155,11 @@ The app is not a medical device and makes no medical claims.
 
 - 尺寸：6.9 吋 iPhone，直向 1320 × 2868（iPhone 17 Pro Max 模擬器）。App Store Connect 會用這組自動縮給較小的機型。
 - 數量：最少 1 張、最多 10 張，建議 4–6 張。
-- 檔案：`appstore/screenshots/`（2026-10-19 以訪客模式在模擬器實際玩一局後拍攝，JPEG、無透明通道；App Store Connect 不接受含透明通道的 PNG）
+- 檔案：`appstore/screenshots/`（2026-11-02 以訪客模式在模擬器重拍，結果頁等數據來自 Way 實際玩的一局，JPEG、無透明通道；App Store Connect 不接受含透明通道的 PNG）
 
 | 檔案 | 畫面 | 說明文字建議（若之後要加標題） |
 | --- | --- | --- |
-| `01-game-light.jpg` | 訓練中（3×4 網格） | 找出角度不同的那一個 |
+| `01-game-light.jpg` | 訓練中（4×5 網格） | 找出角度不同的那一個 |
 | `02-results-light.jpg` | 本局結果 | 又快又準，分數越高 |
 | `03-daily-goal-light.jpg` | 今日目標達成 | 每天幾分鐘就好 |
 | `04-records-light.jpg` | 紀錄頁 | 看得見的進步 |
@@ -169,6 +169,5 @@ The app is not a medical device and makes no medical claims.
 | `08-game-dark.jpg` | 深色模式訓練中（4×5 網格） | 支援深色模式 |
 
 注意：
-- `02` 的平均反應 10.73 秒、訓練時間 2:20，是因為截圖時每題都要先截圖再判斷，比真人慢很多，看起來不太自然。建議你自己實際玩一局再重拍這張。
-- `04` 只有一天、一次的紀錄，日曆比較空。若想要更好看，可在玩過幾天之後重拍。
+- `04` 只有一天的紀錄，日曆比較空。若想要更好看，可在玩過幾天之後重拍。
 - `07` 是訪客的預設頭像（從 `api.dicebear.com` 載入），名稱顯示「使用者」。
