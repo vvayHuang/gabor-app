@@ -6,12 +6,17 @@
                 @exit="handleExit" />
 
             <!-- Instruction Title -->
+            <!-- 答錯時改成「答錯了」：正確格子的光圈與答對時相同，沒有文字會被誤認成答對 -->
             <div class="flex items-center space-x-2 mb-8 w-full max-w-2xl lg:max-w-4xl mx-auto">
-                <div class="flex-shrink-0 w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center">
+                <div v-if="feedbackState === 'ERROR'"
+                    class="flex-shrink-0 w-10 h-10 rounded-full bg-error-container flex items-center justify-center">
+                    <Icon name="material-symbols:close" size="24" class="text-on-error-container" />
+                </div>
+                <div v-else class="flex-shrink-0 w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center">
                     <Icon name="material-symbols:question-mark" size="24" class="text-on-primary-fixed" />
                 </div>
-                <h1 class="headline-sm-emphasis text-on-surface text-balance">
-                    請選出角度不同的符號
+                <h1 class="headline-sm-emphasis text-on-surface text-balance" aria-live="polite">
+                    {{ feedbackState === 'ERROR' ? '答錯了，正解已標出' : '請選出角度不同的符號' }}
                 </h1>
             </div>
         </template>
@@ -22,7 +27,9 @@
             <div
                 class="bg-surface-container-high p-6 rounded-2xl shadow-xl max-w-sm w-full mx-4 border border-outline-variant">
                 <h3 class="text-xl font-bold text-on-surface mb-2">確定要離開嗎？</h3>
-                <p class="text-on-surface-variant mb-6">您的進度將會遺失。</p>
+                <p class="text-on-surface-variant mb-6">
+                    {{ stageOneResult ? '第一階段會計入紀錄，第二階段不會。' : '您的進度將會遺失。' }}
+                </p>
                 <div class="flex justify-end space-x-3">
                     <button
                         class="px-4 py-2 text-on-surface-variant hover:text-on-surface hover:bg-on-surface/10 rounded-full transition"
@@ -31,7 +38,7 @@
                     </button>
                     <button
                         class="px-4 py-2 bg-error text-on-error hover:bg-error-container hover:text-on-error-container rounded-full transition font-medium"
-                        @click="confirmExit">
+                        :disabled="isExiting" @click="confirmExit">
                         離開
                     </button>
                 </div>
@@ -57,9 +64,9 @@
                     class="relative group aspect-square flex items-center justify-center cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     @click="handleInteraction(index)" @focus="focusedIndex = index"
                     :class="{ 'pointer-events-none': feedbackState !== 'IDLE' || !isInputEnabled }">
-                    <span class="absolute rounded-full bg-primary/20 ring-2 ring-primary/70 pointer-events-none z-20 transition-all duration-100"
+                    <span class="absolute rounded-full ring-2 pointer-events-none z-20 transition-all duration-100"
                         :style="{ width: `${canvasSize}px`, height: `${canvasSize}px` }"
-                        :class="((feedbackState === 'SUCCESS' && selectedIndex === index) || (isRevealingTarget && targetIndex === index)) ? 'opacity-100 scale-105' : 'opacity-0 scale-95'">
+                        :class="getHaloClass(index)">
                     </span>
                     <ClientOnly>
                         <GaborCanvas :ref="el => { if (el) canvasRefs[index] = el }" :size="canvasSize" :params="displayItems[index]"
@@ -214,6 +221,37 @@ const displayItems = computed<GaborParams[]>(() => {
 });
 const targetIndex = ref(0);
 
+// --- Session Result ---
+// 要寫進紀錄的一局成績（整局，或中途離開時已完成的第一階段）
+interface SessionResult {
+    score: number;
+    accuracy: number;
+    correctCount: number;
+    incorrectCount: number;
+    avgResponseTime: number;
+    difficultyLevel: number;
+    elapsedMs: number;
+}
+
+const takeResultSnapshot = (): SessionResult => {
+    const session = gameState.state.session;
+    return {
+        score: session.score,
+        accuracy: gameState.accuracy.value,
+        correctCount: session.correctCount,
+        incorrectCount: session.incorrectCount,
+        avgResponseTime: gameState.averageResponseTime.value,
+        difficultyLevel: session.difficultyLevel,
+        elapsedMs: Date.now() - session.startTime
+    };
+};
+
+// 第一階段最後一題作答完時的成績。第二階段中途離開時改存這一份，
+// 已完成的階段才不會跟著遺失。
+const stageOneResult = ref<SessionResult | null>(null);
+// 本局成績是否已寫入：整局結算與中途離開只能擇一，避免同一局存兩次
+let isResultSaved = false;
+
 // --- Core Logic ---
 
 // 只負責進場動畫；斑塊繪製由 GaborCanvas 自己的 watcher 處理，避免同一關重複繪製。
@@ -350,6 +388,17 @@ const triggerErrorHaptic = () => {
     }
 };
 
+// 光圈：主色標出正確的格子（答對時是選中的那格，答錯時是揭曉的目標格），
+// 答錯時點錯的格子另外用錯誤色標出，兩者才不會看起來一樣。
+const getHaloClass = (index: number) => {
+    if (feedbackState.value === 'ERROR' && selectedIndex.value === index) {
+        return 'bg-error/20 ring-error/70 opacity-100 scale-105';
+    }
+    const isCorrectCell = (feedbackState.value === 'SUCCESS' && selectedIndex.value === index)
+        || (isRevealingTarget.value && targetIndex.value === index);
+    return isCorrectCell ? 'bg-primary/20 ring-primary/70 opacity-100 scale-105' : 'bg-primary/20 ring-primary/70 opacity-0 scale-95';
+};
+
 // --- Keyboard / Accessibility ---
 // 目前擁有 tabindex=0 的格子；方向鍵移動它，Enter / 空白鍵由 <button> 原生觸發 click。
 const focusedIndex = ref(0);
@@ -451,12 +500,12 @@ const advanceLevel = () => {
     generateLevel();
 };
 
-// 答錯後的揭曉：目標格亮出光暈、其餘格子淡出，停留一下再推進。
+// 答錯後的揭曉：目標格亮出光暈、其餘格子淡出（點錯的那格保留錯誤色標記），停留一下再推進。
 const revealTargetThenAdvance = () => {
     if (!isPageActive || gamePhase.value === 'GAME_OVER') return;
 
     isRevealingTarget.value = true;
-    const others = gridItemRefs.value.filter((el, i) => el && i !== targetIndex.value);
+    const others = gridItemRefs.value.filter((el, i) => el && i !== targetIndex.value && i !== selectedIndex.value);
     if (others.length > 0) {
         gsap.to(others, { opacity: 0.3, duration: 0.5, ease: 'power2.out' });
     }
@@ -475,6 +524,10 @@ const handleInteraction = (index: number) => {
     const isCorrect = index === targetIndex.value;
 
     gameState.recordResponse(isCorrect, responseTime);
+
+    if (gamePhase.value === 'STAGE_1' && currentLevelInPhase.value === levelsPerPhase) {
+        stageOneResult.value = takeResultSnapshot();
+    }
 
     if (isCorrect) {
         playSound('success');
@@ -533,37 +586,42 @@ const handleInteraction = (index: number) => {
     }
 };
 
+const saveResult = async (result: SessionResult) => {
+    isResultSaved = true;
+
+    await persistence.recordSession({
+        score: result.score,
+        accuracy: result.accuracy,
+        correct_count: result.correctCount,
+        incorrect_count: result.incorrectCount,
+        avg_response_time: result.avgResponseTime,
+        total_time_ms: result.elapsedMs
+    });
+
+    // 以下四個為純本地狀態異動，最後統一呼叫一次 saveStats() 持久化，
+    // 避免每個函式各自觸發 getUser() / upsert（原本結算一次最多產生近 10 次網路請求）。
+    persistence.updateHighScore(result.score);
+    persistence.updateConsecutiveDays();
+    persistence.addTrainingTime(result.elapsedMs);
+    persistence.setDifficultyLevel(result.difficultyLevel);
+    // 每 700 分一級，2800 分以上才是 5 級；級距太窄時幾乎每局都滿級
+    persistence.recordAchievement(Math.floor(result.score / 700) + 1);
+    await persistence.saveStats();
+};
+
 const handleGameOver = () => {
     if (!pageContainer.value) return;
     gsap.to(pageContainer.value, {
         opacity: 0, duration: 0.6, ease: 'power2.inOut',
         onComplete: async () => {
+            // 淡出期間玩家已確認離開，第一階段的成績已經存了
+            if (isResultSaved) return;
             gamePhase.value = 'GAME_OVER';
-            const session = gameState.state.session;
-            const score = session.score;
-            const accuracy = gameState.accuracy.value;
-            const totalTime = Date.now() - session.startTime;
+            const result = takeResultSnapshot();
 
             gameState.endSession();
 
-            await persistence.recordSession({
-                score,
-                accuracy,
-                correct_count: session.correctCount,
-                incorrect_count: session.incorrectCount,
-                avg_response_time: gameState.averageResponseTime.value,
-                total_time_ms: totalTime
-            });
-
-            // 以下四個為純本地狀態異動，最後統一呼叫一次 saveStats() 持久化，
-            // 避免每個函式各自觸發 getUser() / upsert（原本結算一次最多產生近 10 次網路請求）。
-            persistence.updateHighScore(score);
-            persistence.updateConsecutiveDays();
-            persistence.addTrainingTime(totalTime);
-            persistence.setDifficultyLevel(session.difficultyLevel);
-            // 每 700 分一級，2800 分以上才是 5 級；級距太窄時幾乎每局都滿級
-            persistence.recordAchievement(Math.floor(score / 700) + 1);
-            await persistence.saveStats();
+            await saveResult(result);
 
             router.push('/daily-goal');
         }
@@ -571,9 +629,19 @@ const handleGameOver = () => {
 };
 
 const showExitConfirmation = ref(false);
+const isExiting = ref(false);
 const handleExit = () => showExitConfirmation.value = true;
 const cancelExit = () => showExitConfirmation.value = false;
-const confirmExit = () => router.push('/prepare');
+const confirmExit = async () => {
+    // 整局結算已經開始，會自己存檔並前往結果頁
+    if (isExiting.value || gamePhase.value === 'GAME_OVER') return;
+    isExiting.value = true;
+    // 第二階段中途離開：已完成的第一階段照常計入紀錄
+    if (stageOneResult.value && !isResultSaved) {
+        await saveResult(stageOneResult.value);
+    }
+    router.push('/prepare');
+};
 
 let resizeHandler: (() => void) | null = null;
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
