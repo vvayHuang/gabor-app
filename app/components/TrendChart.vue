@@ -5,43 +5,45 @@
       <span class="label-md text-primary font-bold">過去 7 天</span>
     </div>
 
-    <!-- Chart SVG -->
-    <div class="relative w-full h-32 mt-4">
-      <svg class="w-full h-full" viewBox="0 0 100 40" preserveAspectRatio="none">
-        <!-- Grid Lines -->
-        <line x1="0" y1="0" x2="100" y2="0" stroke="currentColor" stroke-width="0.1" class="text-outline-variant" />
-        <line x1="0" y1="20" x2="100" y2="20" stroke="currentColor" stroke-width="0.1" class="text-outline-variant" />
-        <line x1="0" y1="40" x2="100" y2="40" stroke="currentColor" stroke-width="0.1" class="text-outline-variant" />
+    <!-- Chart -->
+    <div class="relative w-full mt-4">
+      <div class="relative w-full h-32">
+        <svg class="absolute inset-0 w-full h-full overflow-visible" viewBox="0 0 100 40" preserveAspectRatio="none">
+          <!-- Grid Lines：0%、50%、100% -->
+          <line v-for="y in [0, 20, 40]" :key="y" x1="0" :y1="y" x2="100" :y2="y" stroke="currentColor"
+            stroke-width="1" vector-effect="non-scaling-stroke" class="text-outline-variant/50" />
 
-        <!-- Area Under Curve -->
-        <path :d="areaPath" fill="url(#chartGradient)" class="opacity-20" />
+          <!-- Area Under Curve -->
+          <path v-if="areaPath" :d="areaPath" fill="url(#trendChartGradient)" class="opacity-20" />
 
-        <!-- Line Path -->
-        <path 
-            :d="linePath" 
-            fill="none" 
-            stroke="currentColor" 
-            stroke-width="1.5" 
-            stroke-linecap="round" 
-            stroke-linejoin="round"
-            class="text-primary"
-        />
+          <!-- Line Path -->
+          <path v-if="linePath" :d="linePath" fill="none" stroke="currentColor" stroke-width="2"
+            vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" class="text-primary" />
 
-        <!-- Data Points -->
-        <circle v-for="(p, i) in points" :key="i" :cx="p.x" :cy="p.y" r="1.2" class="fill-primary" />
-        
-        <!-- Gradient Definition -->
-        <defs>
-          <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--color-primary)" stop-opacity="0.8" />
-            <stop offset="100%" stop-color="var(--color-primary)" stop-opacity="0" />
-          </linearGradient>
-        </defs>
-      </svg>
-      
+          <!-- Gradient Definition -->
+          <defs>
+            <linearGradient id="trendChartGradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--color-primary)" stop-opacity="0.8" />
+              <stop offset="100%" stop-color="var(--color-primary)" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+        </svg>
+
+        <!-- Data Points：用 HTML 畫，避免 SVG 被拉伸時圓點變成橢圓 -->
+        <span v-for="p in points" :key="p.index"
+          class="absolute w-2 h-2 -ml-1 -mt-1 rounded-full bg-primary"
+          :style="{ left: `${p.x}%`, top: `${(p.y / 40) * 100}%` }" />
+
+        <!-- Empty State -->
+        <div v-if="points.length === 0" class="absolute inset-0 flex items-center justify-center">
+          <span class="body-sm text-on-surface-variant">這 7 天還沒有訓練紀錄</span>
+        </div>
+      </div>
+
       <!-- X-Axis Labels -->
-      <div class="flex justify-between mt-2 px-1">
-        <span v-for="day in days" :key="day" class="text-[10px] text-on-surface-variant font-medium">{{ day }}</span>
+      <div class="flex justify-between mt-2">
+        <span v-for="(label, i) in labels" :key="i"
+          class="w-0 flex justify-center text-[10px] text-on-surface-variant font-medium whitespace-nowrap">{{ label }}</span>
       </div>
     </div>
   </div>
@@ -51,27 +53,30 @@
 import { computed } from 'vue';
 
 const props = defineProps<{
-  data: number[]; // 預期傳入 7 個數值 (0-100)
+  // 每天的平均準確度（0–100），沒有訓練的日子傳 null，圖上不畫點
+  data: (number | null)[];
+  // X 軸標籤，數量與 data 相同
+  labels: string[];
 }>();
 
-const days = ['一', '二', '三', '四', '五', '六', '日'];
-
-// 將 0-100 的數據映射到 SVG 的 0-40 座標 (y 反轉)
+// 將 0-100 的數據映射到 SVG 的 0-40 座標 (y 反轉)，只保留有資料的日子
 const points = computed(() => {
-  return props.data.map((val, i) => ({
-    x: (i * (100 / 6)),
-    y: 40 - (val * 0.4)
-  }));
+  const lastIndex = Math.max(props.data.length - 1, 1);
+  return props.data.flatMap((val, index) => {
+    if (val === null) return [];
+    const clamped = Math.min(100, Math.max(0, val));
+    return [{ index, x: (index * 100) / lastIndex, y: 40 - clamped * 0.4 }];
+  });
 });
 
-// 建立 SVG 路徑 (使用二次貝茲曲線達到平滑效果)
+// 建立 SVG 路徑 (使用二次貝茲曲線達到平滑效果)；少於兩個點時不畫線
 const linePath = computed(() => {
-  if (points.value.length === 0) return '';
-  let path = `M ${points.value[0].x} ${points.value[0].y}`;
-  
-  for (let i = 0; i < points.value.length - 1; i++) {
-    const p0 = points.value[i];
-    const p1 = points.value[i+1];
+  const pts = points.value;
+  if (pts.length < 2) return '';
+  let path = `M ${pts[0]!.x} ${pts[0]!.y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i]!;
+    const p1 = pts[i + 1]!;
     const cpX = (p0.x + p1.x) / 2;
     path += ` Q ${cpX} ${p0.y}, ${p1.x} ${p1.y}`;
   }
@@ -79,7 +84,8 @@ const linePath = computed(() => {
 });
 
 const areaPath = computed(() => {
+  const pts = points.value;
   if (linePath.value === '') return '';
-  return `${linePath.value} L 100 40 L 0 40 Z`;
+  return `${linePath.value} L ${pts[pts.length - 1]!.x} 40 L ${pts[0]!.x} 40 Z`;
 });
 </script>

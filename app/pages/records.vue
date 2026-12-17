@@ -1,8 +1,40 @@
 <script setup lang="ts">
 import { useGamePersistence } from '~/composables/useGamePersistence';
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
+import { localDateKey } from '~/utils/date';
 
 const persistence = useGamePersistence();
+
+const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
+
+// 過去 7 天（含今天）每天的平均準確度；沒訓練的日子為 null。
+// 日期用本地時區的 key，和每日徽章一致（見 utils/date.ts）。
+// recentSessions 最多 50 局，一週超過 50 局時最早幾天會算不到。
+const accuracyTrend = computed(() => {
+    const today = new Date();
+    const days = Array.from({ length: 7 }, (_, i) => {
+        const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));
+        return { key: localDateKey(date), label: i === 6 ? '今天' : WEEKDAY_LABELS[date.getDay()]! };
+    });
+
+    const byDay = new Map<string, number[]>();
+    for (const session of persistence.stats.value.recentSessions) {
+        if (!session.created_at || typeof session.accuracy !== 'number') continue;
+        const key = localDateKey(new Date(session.created_at));
+        const list = byDay.get(key) ?? [];
+        list.push(session.accuracy);
+        byDay.set(key, list);
+    }
+
+    return {
+        labels: days.map(d => d.label),
+        data: days.map(d => {
+            const list = byDay.get(d.key);
+            if (!list || list.length === 0) return null;
+            return Math.round(list.reduce((sum, v) => sum + v, 0) / list.length);
+        }),
+    };
+});
 
 onMounted(async () => {
     await persistence.loadStats();
@@ -79,6 +111,9 @@ onMounted(async () => {
                             </div>
                         </div>
                     </div>
+
+                    <!-- 4. Accuracy Trend -->
+                    <TrendChart :data="accuracyTrend.data" :labels="accuracyTrend.labels" />
                 </div>
             </div>
         </div>
