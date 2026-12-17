@@ -64,7 +64,7 @@
     "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 
   --spacing-status-bar: 62px;
-  --height-safe-content: calc(100vh - 62px);
+  --height-safe-content: calc(100dvh - 62px);
 }
 
 .dark {
@@ -117,6 +117,8 @@
 html,
 body {
   background-color: var(--color-surface);
+  /* 不讓 iOS Safari 在內容沒超出畫面時還能上下拉動（橡皮筋回彈） */
+  overscroll-behavior-y: none;
 }
 
 /* App-like touch behavior: no double-tap zoom delay, tap highlight, long-press text selection or callout */
