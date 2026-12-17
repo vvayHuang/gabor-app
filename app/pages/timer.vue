@@ -30,7 +30,9 @@
         </div>
 
         <!-- Wave Animation (Generative Tidal Waves) -->
-        <div class="absolute inset-0 -z-10 pointer-events-none">
+        <!-- fixed + 100lvh：手機瀏覽器的底部工具列在頁面高度（dvh）之外，用最大視窗高度讓海浪延伸到工具列後面；
+             fixed 元素不會撐高頁面，所以不會造成上下滾動。iOS App 沒有工具列，lvh 與 dvh 相同。 -->
+        <div class="fixed inset-x-0 top-0 mx-auto w-full max-w-[440px] lg:max-w-none h-lvh -z-10 pointer-events-none">
             <TidalWaves />
         </div>
     </div>
