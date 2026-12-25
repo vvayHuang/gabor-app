@@ -63,6 +63,8 @@ export interface Database {
           difficulty_level: number | null
           /** difficulty_level 的設定時間，多裝置之間以較新的為準 */
           difficulty_updated_at: string | null
+          /** increment_stats 最近處理過的同步編號（最多 50 個），重送同一筆時不會再加一次 */
+          applied_sync_ids: string[]
         }
         Insert: {
           user_id: string
@@ -78,6 +80,7 @@ export interface Database {
           updated_at?: string
           difficulty_level?: number | null
           difficulty_updated_at?: string | null
+          applied_sync_ids?: string[]
         }
         Update: {
           user_id?: string
@@ -93,6 +96,7 @@ export interface Database {
           updated_at?: string
           difficulty_level?: number | null
           difficulty_updated_at?: string | null
+          applied_sync_ids?: string[]
         }
         Relationships: []
       }
@@ -111,6 +115,7 @@ export interface Database {
           p_achievements?: Record<string, string>
           p_difficulty_level?: number | null
           p_difficulty_updated_at?: string | null
+          p_sync_id?: string | null
         }
         Returns: Database['public']['Tables']['game_stats']['Row']
       }

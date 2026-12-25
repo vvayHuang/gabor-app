@@ -72,6 +72,29 @@ const readPendingDelta = (): StatsDelta => {
     }
 }
 
+// The batch of stats last sent to increment_stats, kept until the server's answer arrives. Without
+// an answer the cloud may or may not have added it, so it is resent unchanged under the same
+// p_sync_id, and the server ignores an id it has already applied. pendingDelta still includes it.
+const UNCONFIRMED_SYNC_KEY = 'gabor_unconfirmed_stats_sync'
+
+type StatsSync = Database['public']['Functions']['increment_stats']['Args'] & {
+    p_sync_id: string
+    p_xp: number
+    p_minutes: number
+    p_sessions: number
+}
+
+let unconfirmedSync: StatsSync | null = null
+
+const readUnconfirmedSync = (): StatsSync | null => {
+    try {
+        return JSON.parse(localStorage.getItem(UNCONFIRMED_SYNC_KEY) || 'null')
+    } catch (e) {
+        console.error('Failed to parse unconfirmed stats sync:', e)
+        return null
+    }
+}
+
 // PostgREST 找不到函式（migration 尚未套用）時的錯誤碼
 const FUNCTION_NOT_FOUND = 'PGRST202'
 
@@ -112,7 +135,7 @@ const writePendingSessions = (pending: PendingSession[]) => {
 }
 
 // crypto.randomUUID 只在安全來源（https / localhost）可用，其他情況退回用 getRandomValues 組 v4 UUID
-const newSessionId = (): string => {
+const newUuid = (): string => {
     if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
     const bytes = crypto.getRandomValues(new Uint8Array(16))
     bytes[6] = (bytes[6]! & 0x0f) | 0x40
@@ -178,6 +201,11 @@ export function useGamePersistence() {
     const persistLocal = () => {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(stats.value))
         localStorage.setItem(PENDING_DELTA_KEY, JSON.stringify(pendingDelta))
+        if (unconfirmedSync) {
+            localStorage.setItem(UNCONFIRMED_SYNC_KEY, JSON.stringify(unconfirmedSync))
+        } else {
+            localStorage.removeItem(UNCONFIRMED_SYNC_KEY)
+        }
         const owner = localUserId()
         if (owner) {
             localStorage.setItem(STORAGE_OWNER_KEY, owner)
@@ -211,11 +239,14 @@ export function useGamePersistence() {
             // 本機是別的帳號或訪客的資料：先清空，等雲端資料回來再填
             stats.value = createEmptyStats()
             pendingDelta = createEmptyDelta()
+            unconfirmedSync = null
             localStorage.removeItem(STORAGE_KEY)
             localStorage.removeItem(STORAGE_OWNER_KEY)
             localStorage.removeItem(PENDING_DELTA_KEY)
+            localStorage.removeItem(UNCONFIRMED_SYNC_KEY)
         } else {
             pendingDelta = readPendingDelta()
+            unconfirmedSync = readUnconfirmedSync()
             const stored = localStorage.getItem(STORAGE_KEY)
             if (stored) {
                 try {
@@ -248,8 +279,11 @@ export function useGamePersistence() {
         const promise = (async () => {
             // 先補傳上次失敗的場次，接著抓回來的歷史紀錄才會包含它們
             await flushPendingSessions(userId)
+            // A batch without an answer may already be in the cloud totals. Settle it before reading
+            // them, or it shows up twice; if that fails, keep the local numbers and try again later.
+            const isSettled = await sendUnconfirmedSync(userId)
             await Promise.all([
-                fetchFromCloud(userId, localIsMine),
+                isSettled && fetchFromCloud(userId, localIsMine),
                 fetchSessionHistory(userId)
             ])
         })().finally(() => {
@@ -421,7 +455,7 @@ export function useGamePersistence() {
             pendingDelta.sessions++
 
             const row: PendingSession = {
-                id: newSessionId(),
+                id: newUuid(),
                 user_id: userId,
                 score: sessionData.score,
                 accuracy: sessionData.accuracy,
@@ -461,62 +495,86 @@ export function useGamePersistence() {
 
     const pushStatsToCloud = async () => {
         const userId = verifiedUserId.value
+        if (!userId) return
 
         // 雲端資料還沒成功讀回來就不要寫：這時本機的徽章／連續天數可能是空白的，
         // 而且還不知道雲端有沒有資料列，無法判斷本機累計是否該整筆算作增量。
-        if (userId && !cloudLoaded.value) {
+        if (!cloudLoaded.value) {
             console.warn('Skip cloud sync: cloud stats not loaded yet')
             return
         }
 
-        if (userId) {
-            // 送出當下的增量快照；等待回應期間若又有新增量，回來後只扣掉已送出的部分
-            const sent = { ...pendingDelta }
-            const isSameAccount = trackAccount(userId)
-            try {
-                const args = {
-                    p_xp: sent.xp,
-                    p_minutes: sent.minutes,
-                    p_sessions: sent.sessions,
-                    p_high_score: stats.value.highScore,
-                    p_longest_streak: longestStreak.value,
-                    p_current_streak: stats.value.currentStreak,
-                    p_last_played_date: stats.value.lastPlayedDate,
-                    p_achievements: stats.value.achievements
-                }
-                let { data, error } = await supabase.rpc('increment_stats', {
-                    ...args,
-                    p_difficulty_level: stats.value.difficultyLevel ?? null,
-                    p_difficulty_updated_at: stats.value.difficultyUpdatedAt ?? null
-                })
+        // An earlier batch still without an answer goes first, on its own
+        if (!(await sendUnconfirmedSync(userId))) return
 
-                if (error?.code === FUNCTION_NOT_FOUND) {
-                    // 難度同步的 migration 尚未套用：改用舊參數再試一次，
-                    // 累加同步照常運作，只是難度暫時留在本機。
-                    ({ data, error } = await supabase.rpc('increment_stats', args))
-                }
+        // 送出當下的增量快照；等待回應期間若又有新增量，回來後只扣掉已送出的部分
+        unconfirmedSync = {
+            p_sync_id: newUuid(),
+            p_xp: pendingDelta.xp,
+            p_minutes: pendingDelta.minutes,
+            p_sessions: pendingDelta.sessions,
+            p_high_score: stats.value.highScore,
+            p_longest_streak: longestStreak.value,
+            p_current_streak: stats.value.currentStreak,
+            p_last_played_date: stats.value.lastPlayedDate,
+            p_achievements: { ...stats.value.achievements },
+            p_difficulty_level: stats.value.difficultyLevel ?? null,
+            p_difficulty_updated_at: stats.value.difficultyUpdatedAt ?? null
+        }
+        persistLocal()
+        await sendUnconfirmedSync(userId)
+    }
 
-                if (!isSameAccount()) return
+    // Returns true when no batch is left without an answer
+    const sendUnconfirmedSync = async (userId: string): Promise<boolean> => {
+        const sync = unconfirmedSync
+        if (!sync) return true
 
-                if (error?.code === FUNCTION_NOT_FOUND) {
-                    // migration 尚未套用：退回舊的整列 upsert，功能照常但仍有多裝置覆蓋問題
-                    console.warn('increment_stats RPC not found, falling back to full-row upsert')
-                    await upsertFullRow(userId)
-                    return
-                }
-                if (error) throw error
+        const isSameAccount = trackAccount(userId)
+        try {
+            const { data, error } = await callIncrementStats(sync)
 
-                subtractPendingDelta(sent)
-                // Keep the local best: another game may have ended while this request was running
-                if (data) applyCloudRow(data, true)
-                persistLocal()
-            } catch (e) {
-                console.error('Error saving stats to cloud:', e)
+            // Signed out, or already settled by another call, while waiting
+            if (!isSameAccount() || unconfirmedSync !== sync) return false
+
+            if (error?.code === FUNCTION_NOT_FOUND) {
+                // Nothing was added, so there is no answer to wait for
+                unconfirmedSync = null
+                // 整列 upsert 會蓋掉雲端，還沒讀回雲端資料前不能用
+                if (!cloudLoaded.value) return true
+                // migration 尚未套用：退回舊的整列 upsert，功能照常但仍有多裝置覆蓋問題
+                console.warn('increment_stats RPC not found, falling back to full-row upsert')
+                await upsertFullRow(userId)
+                return true
             }
+            if (error) throw error
+
+            confirmSent({ xp: sync.p_xp, minutes: sync.p_minutes, sessions: sync.p_sessions })
+            // Keep the local best: another game may have ended while this request was running
+            if (data) applyCloudRow(data, true)
+            persistLocal()
+            return true
+        } catch (e) {
+            console.error('Error saving stats to cloud:', e)
+            return false
         }
     }
 
-    const subtractPendingDelta = (sent: StatsDelta) => {
+    // Migrations are applied by hand, so the deployed function may not know the newer parameters
+    // yet. Then call it without them: adding still works, but a repeated batch is counted twice
+    // (no p_sync_id) or the difficulty stays on this device (no p_difficulty_*).
+    const callIncrementStats = async (sync: StatsSync) => {
+        const { p_sync_id, ...withoutSyncId } = sync
+        const { p_difficulty_level, p_difficulty_updated_at, ...withoutDifficulty } = withoutSyncId
+
+        let result = await supabase.rpc('increment_stats', sync)
+        if (result.error?.code === FUNCTION_NOT_FOUND) result = await supabase.rpc('increment_stats', withoutSyncId)
+        if (result.error?.code === FUNCTION_NOT_FOUND) result = await supabase.rpc('increment_stats', withoutDifficulty)
+        return result
+    }
+
+    const confirmSent = (sent: StatsDelta) => {
+        unconfirmedSync = null
         pendingDelta = {
             xp: pendingDelta.xp - sent.xp,
             minutes: pendingDelta.minutes - sent.minutes,
@@ -564,7 +622,7 @@ export function useGamePersistence() {
         if (!isSameAccount()) return
 
         // 整列已寫上去，送出當下的增量都已包含在內
-        subtractPendingDelta(sent)
+        confirmSent(sent)
         persistLocal()
     }
 
@@ -710,6 +768,7 @@ export function useGamePersistence() {
         statsGeneration++
         stats.value = createEmptyStats()
         pendingDelta = createEmptyDelta()
+        unconfirmedSync = null
         // 只清本機。雲端改成累加後，這裡不需要也不應該再寫雲端。
         if (typeof window !== 'undefined') persistLocal()
         // 清掉載入旗標，下一位登入的使用者才會真的重新向雲端拉資料
