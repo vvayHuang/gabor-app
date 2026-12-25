@@ -29,9 +29,19 @@
 </template>
 
 <script setup lang="ts">
+import { watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { useGamePersistence } from '~/composables/useGamePersistence';
 
 const router = useRouter();
+const persistence = useGamePersistence();
+const user = useSupabaseUser();
+
+// The app opens here, so sync from this page: progress made offline is sent without waiting for
+// the user to open another page. The session may only be verified after the page is shown.
+watch(() => user.value?.sub, (userId) => {
+    if (userId) void persistence.loadStats();
+}, { immediate: true });
 
 const startGame = () => {
     router.push('/task/game-grid');

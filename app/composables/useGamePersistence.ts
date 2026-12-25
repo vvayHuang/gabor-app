@@ -270,6 +270,9 @@ export function useGamePersistence() {
         isLoaded.value = true
     }
 
+    // True when no XP, minutes or sessions are waiting to be added to the cloud totals
+    const isSynced = () => !pendingDelta.xp && !pendingDelta.minutes && !pendingDelta.sessions
+
     const syncFromCloud = (userId: string): Promise<void> => {
         if (verifiedUserId.value !== userId) return Promise.resolve()
         if (cloudSync?.userId === userId) return cloudSync.promise
@@ -286,6 +289,9 @@ export function useGamePersistence() {
                 isSettled && fetchFromCloud(userId, localIsMine),
                 fetchSessionHistory(userId)
             ])
+            // A game played after launching offline has not been sent yet: the cloud row was not
+            // loaded then. Send it now instead of after the next game, without holding up the page.
+            if (cloudLoaded.value && !isSynced()) void saveStats()
         })().finally(() => {
             if (cloudSync?.promise === promise) cloudSync = null
         })
@@ -586,7 +592,6 @@ export function useGamePersistence() {
     // Returns false if some progress could not be synced and would be lost.
     const syncPendingStats = async (): Promise<boolean> => {
         await loadStats()
-        const isSynced = () => !pendingDelta.xp && !pendingDelta.minutes && !pendingDelta.sessions
         if (isSynced()) return true
 
         const userId = verifiedUserId.value
