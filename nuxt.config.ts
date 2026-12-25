@@ -32,6 +32,16 @@ export default defineNuxtConfig({
     },
   },
   modules: ['@nuxt/icon', '@nuxt/fonts', '@nuxtjs/supabase'],
+  icon: {
+    // Ship the icons with the app instead of fetching them from api.iconify.design, so they also
+    // show offline. A new `material-symbols:<name>` icon needs its `<name>.svg` in this folder.
+    customCollections: [
+      { prefix: 'material-symbols', dir: './app/assets/icons/material-symbols' }
+    ],
+    clientBundle: {
+      includeCustomCollections: true
+    }
+  },
   supabase: {
     redirect: false,
     // The module default is 8 hours, which signs users out if they skip a day.

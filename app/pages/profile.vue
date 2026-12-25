@@ -18,8 +18,8 @@
                         <div class="relative">
                             <div
                                 class="w-[88px] h-[88px] bg-surface-variant rounded-full overflow-hidden flex-shrink-0 border-2 border-on-surface/[0.05] p-1">
-                                <img :src="user?.user_metadata?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=Lucky'"
-                                    alt="Avatar" class="w-full h-full object-cover rounded-full">
+                                <img :src="avatarUrl" alt="Avatar" class="w-full h-full object-cover rounded-full"
+                                    @error="avatarFailed = true">
                             </div>
                         </div>
 
@@ -97,6 +97,7 @@
 <script setup lang="ts">
 import { onMounted, computed, ref } from 'vue';
 import { useGamePersistence } from '~/composables/useGamePersistence';
+import defaultAvatar from '~/assets/default-avatar.svg';
 
 const persistence = useGamePersistence();
 // JWT claims 上有 email / user_metadata（頭像、暱稱都在這裡），可直接用；
@@ -104,6 +105,10 @@ const persistence = useGamePersistence();
 const user = useSupabaseUser();
 const supabase = useSupabaseClient();
 const manualDate = ref<string | null>(null);
+
+// The account avatar is a remote image; use the bundled one when it cannot load (e.g. offline)
+const avatarFailed = ref(false);
+const avatarUrl = computed(() => (!avatarFailed.value && user.value?.user_metadata?.avatar_url) || defaultAvatar);
 
 const joinedDate = computed(() => {
     const rawDate = manualDate.value;
