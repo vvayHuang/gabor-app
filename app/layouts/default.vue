@@ -1,6 +1,6 @@
 <template>
     <!-- Screen Background (Uniform Color) -->
-    <div class="min-h-screen bg-surface flex justify-center selection:bg-gray-700 selection:text-white relative overflow-hidden">
+    <div class="min-h-dvh bg-surface flex justify-center selection:bg-gray-700 selection:text-white relative overflow-hidden">
         
         <!-- Status bar backdrop: keeps scrolled content from showing under the iOS status bar (zero height on web) -->
         <div class="fixed top-0 inset-x-0 h-[env(safe-area-inset-top)] bg-surface z-40 pointer-events-none"></div>
@@ -10,7 +10,7 @@
 
         <!-- App Container (Full Width on Desktop) -->
         <!-- 僅在顯示導覽列時套用 lg:pl-[288px] 避讓左側欄，啟動頁、登入頁與遊戲頁則保持置中 (lg:pl-0) -->
-        <div class="w-full max-w-[440px] lg:max-w-none min-h-screen text-on-surface antialiased relative flex flex-col transition-all duration-300"
+        <div class="w-full max-w-[440px] lg:max-w-none min-h-dvh text-on-surface antialiased relative flex flex-col transition-all duration-300"
             :class="[showDesktopNavigation ? 'lg:pl-[288px]' : 'lg:pl-0']">
             
             <!-- Main Content Area -->

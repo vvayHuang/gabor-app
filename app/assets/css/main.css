@@ -63,8 +63,11 @@
     "Noto Sans TC", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
     "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 
-  --spacing-status-bar: 62px;
-  --height-safe-content: calc(100vh - 62px);
+  /* 頁面頂部避開狀態列的間距：iOS App 裡網頁蓋在狀態列下，要讓出瀏海高度再多 15px
+     （iPhone 12 為 47 + 15 = 62px，與原本相同）；手機瀏覽器的狀態列在網頁外，只留 15px。
+     桌機版在下方 media query 維持 62px。 */
+  --spacing-status-bar: calc(env(safe-area-inset-top, 0px) + 15px);
+  --height-safe-content: calc(100dvh - 62px);
 }
 
 .dark {
@@ -113,10 +116,19 @@
   --glass-shadow: rgba(0, 0, 0, 0.36);
 }
 
+/* 桌機版維持原本的頂部間距 */
+@media (min-width: 64rem) {
+  :root {
+    --spacing-status-bar: 62px;
+  }
+}
+
 /* Keep the page background behind any gap or overscroll in both themes */
 html,
 body {
   background-color: var(--color-surface);
+  /* 不讓 iOS Safari 在內容沒超出畫面時還能上下拉動（橡皮筋回彈） */
+  overscroll-behavior-y: none;
 }
 
 /* App-like touch behavior: no double-tap zoom delay, tap highlight, long-press text selection or callout */
