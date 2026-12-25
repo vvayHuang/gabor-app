@@ -1,5 +1,6 @@
 import { ref, computed } from 'vue'
 import { localDateKey, diffDateKeys } from '~/utils/date'
+import { readStoredUserId } from '~/utils/session'
 import type { Database } from '~/types/database.types'
 import { clampDifficultyLevel } from '~/composables/useGameState'
 
@@ -123,6 +124,14 @@ const newSessionId = (): string => {
 // 同一時間只跑一輪重送，避免 loadStats 與結算同時觸發而重複上傳
 let flushInFlight: Promise<void> | null = null
 
+// Reading the cloud and saving to it both run in the background, one at a time.
+// Overlapping saves would send the same pendingDelta twice.
+let cloudSync: { userId: string, promise: Promise<void> } | null = null
+let saveInFlight: Promise<void> | null = null
+let saveAgain = false
+// Bumped by resetStats() (sign-out), so a response that arrives afterwards is dropped
+let statsGeneration = 0
+
 const createEmptyStats = (): GameStats => ({
     highScore: 0,
     consecutiveDays: 0,
@@ -150,13 +159,26 @@ export function useGamePersistence() {
     // 注意：@nuxtjs/supabase v2 的 useSupabaseUser() 回傳的是 JWT claims（JwtPayload），
     // 不是 User 物件，使用者 id 的欄位名稱是 `sub` 而非 `id`。
     const claims = useSupabaseUser()
-    const currentUserId = computed(() => claims.value?.sub ?? null)
+    // Verified over the network. Only this one allows reading or writing the cloud: without a valid
+    // session Supabase answers as an anonymous user, which looks like "this account has no data yet".
+    const verifiedUserId = computed(() => claims.value?.sub ?? null)
+    // Whose data is on this device. Falls back to the stored session when offline; otherwise a
+    // signed-in user's game is saved as a guest's and removed on the next online launch.
+    // Not a computed: cookies are not reactive, so a cached value could outlive a sign-out.
+    const cookiePrefix = useRuntimeConfig().public.supabase.cookiePrefix
+    const localUserId = () => verifiedUserId.value ?? readStoredUserId(cookiePrefix)
+
+    // Returns a check for use after an await: is this still the same signed-in account?
+    const trackAccount = (userId: string) => {
+        const generation = statsGeneration
+        return () => generation === statsGeneration && localUserId() === userId
+    }
 
     // 本機寫入一律連同「擁有者」一起記錄，避免帳號切換後誤用他人資料
     const persistLocal = () => {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(stats.value))
         localStorage.setItem(PENDING_DELTA_KEY, JSON.stringify(pendingDelta))
-        const owner = currentUserId.value
+        const owner = localUserId()
         if (owner) {
             localStorage.setItem(STORAGE_OWNER_KEY, owner)
         } else {
@@ -167,17 +189,20 @@ export function useGamePersistence() {
     const loadStats = async () => {
         if (typeof window === 'undefined') return
 
-        const userId = currentUserId.value
+        const userId = localUserId()
         // 只有「同一個帳號且已載入過」才可略過；帳號切換時必須重新載入，
         // 否則新帳號會沿用前一位使用者的統計，並在結算時 upsert 覆蓋雲端資料。
-        if (isLoaded.value && loadedUserId.value === userId) return
+        if (isLoaded.value && loadedUserId.value === userId) {
+            // The cloud could not be reached last time (e.g. launched offline): try again,
+            // without holding up the page
+            if (userId && !cloudLoaded.value) void syncFromCloud(userId)
+            return
+        }
 
         cloudLoaded.value = false
 
         const storedOwner = localStorage.getItem(STORAGE_OWNER_KEY)
         const localBelongsToOther = !!userId && !!storedOwner && storedOwner !== userId
-        // 只有本機資料確定屬於這個帳號，才把本機的最高分／徽章等跟雲端合併
-        const localIsMine = !!userId && storedOwner === userId
         // 本機資料沒有擁有者＝未登入時（訪客）玩的。登入後一律只用帳號的紀錄，
         // 訪客紀錄不帶進帳號（2026-10-15，Way 決定；登入頁會先提示）
         const localIsGuest = !!userId && !storedOwner
@@ -208,17 +233,30 @@ export function useGamePersistence() {
             }
         }
 
-        if (userId) {
+        if (userId) await syncFromCloud(userId)
+
+        loadedUserId.value = userId
+        isLoaded.value = true
+    }
+
+    const syncFromCloud = (userId: string): Promise<void> => {
+        if (verifiedUserId.value !== userId) return Promise.resolve()
+        if (cloudSync?.userId === userId) return cloudSync.promise
+
+        // 只有本機資料確定屬於這個帳號，才把本機的最高分／徽章等跟雲端合併
+        const localIsMine = localStorage.getItem(STORAGE_OWNER_KEY) === userId
+        const promise = (async () => {
             // 先補傳上次失敗的場次，接著抓回來的歷史紀錄才會包含它們
             await flushPendingSessions(userId)
             await Promise.all([
                 fetchFromCloud(userId, localIsMine),
                 fetchSessionHistory(userId)
             ])
-        }
-
-        loadedUserId.value = userId
-        isLoaded.value = true
+        })().finally(() => {
+            if (cloudSync?.promise === promise) cloudSync = null
+        })
+        cloudSync = { userId, promise }
+        return promise
     }
 
     // 以雲端資料列為準更新本機；累計值要再加上還沒送出的增量，
@@ -267,6 +305,7 @@ export function useGamePersistence() {
 
     // 回傳 true 代表雲端還沒有這個帳號的資料列（新帳號）
     const fetchFromCloud = async (userId: string, keepLocalBest: boolean): Promise<boolean> => {
+        const isSameAccount = trackAccount(userId)
         try {
             const { data, error } = await supabase
                 .from('game_stats')
@@ -274,6 +313,7 @@ export function useGamePersistence() {
                 .eq('user_id', userId)
                 .single()
 
+            if (!isSameAccount()) return false
             if (error && error.code !== 'PGRST116') throw error
 
             // PGRST116 = 雲端還沒有這個帳號的資料列，屬於正常的新帳號情境，
@@ -294,13 +334,14 @@ export function useGamePersistence() {
             persistLocal()
             return !data
         } catch (e) {
-            cloudLoaded.value = false
+            if (isSameAccount()) cloudLoaded.value = false
             console.error('Error fetching stats from cloud:', e)
             return false
         }
     }
 
     const fetchSessionHistory = async (userId: string) => {
+        const isSameAccount = trackAccount(userId)
         try {
             const { data, error } = await supabase
                 .from('game_sessions')
@@ -309,6 +350,7 @@ export function useGamePersistence() {
                 .order('created_at', { ascending: false })
                 .limit(50) // 增加抓取量以利趨勢計算
 
+            if (!isSameAccount()) return
             if (error) throw error
 
             if (data) {
@@ -343,15 +385,16 @@ export function useGamePersistence() {
 
     // 重送目前帳號的待上傳場次。其他帳號的留在佇列裡，等該帳號下次登入再送。
     const flushPendingSessions = (userId: string): Promise<void> => {
-        if (typeof window === 'undefined') return Promise.resolve()
+        if (typeof window === 'undefined' || verifiedUserId.value !== userId) return Promise.resolve()
         if (flushInFlight) return flushInFlight
 
         flushInFlight = (async () => {
-            const mine = readPendingSessions().filter(row => row.user_id === userId)
-            for (const row of mine) {
+            // 每一輪都重讀佇列，期間新加入的場次才會一起送出。
+            // Newest first, so an old row the server keeps rejecting cannot block later games.
+            for (;;) {
+                const row = readPendingSessions().filter(item => item.user_id === userId).at(-1)
                 // 一筆失敗就停：多半是還沒連上網，後面的也不會成功
-                if (!(await uploadSession(row))) break
-                // 每成功一筆就重讀再寫回，避免蓋掉期間新加入佇列的場次
+                if (!row || !(await uploadSession(row))) break
                 writePendingSessions(readPendingSessions().filter(item => item.id !== row.id))
             }
         })().finally(() => {
@@ -364,17 +407,19 @@ export function useGamePersistence() {
     // 注意：不在此處呼叫 saveStats()，避免與其他結算函式（updateHighScore 等）
     // 各自觸發重複的 upsert。呼叫端應在所有結算函式跑完後，
     // 自行呼叫一次 saveStats() 統一持久化。
-    const recordSession = async (sessionData: GameSessionData) => {
+    // The session is queued on the device before it is uploaded, and the upload is not awaited:
+    // a stalled connection must not hold up the results page or lose the game.
+    const recordSession = (sessionData: GameSessionData) => {
         // 先更新本地狀態（樂觀更新）
         const createdAt = new Date().toISOString()
         const tempSession = { ...sessionData, created_at: createdAt }
         stats.value.recentSessions = [tempSession, ...stats.value.recentSessions].slice(0, 50)
         stats.value.totalSessions++
 
-        const userId = currentUserId.value
-        if (userId) pendingDelta.sessions++
-
+        const userId = localUserId()
         if (userId) {
+            pendingDelta.sessions++
+
             const row: PendingSession = {
                 id: newSessionId(),
                 user_id: userId,
@@ -387,21 +432,35 @@ export function useGamePersistence() {
                 created_at: createdAt
             }
 
-            if (await uploadSession(row)) {
-                // 這一局傳得上去代表網路通了，順便補傳之前失敗的（不擋結算流程）
-                void flushPendingSessions(userId)
-            } else {
-                writePendingSessions([...readPendingSessions(), row])
-            }
+            writePendingSessions([...readPendingSessions(), row])
+            void flushPendingSessions(userId)
         }
     }
 
-    const saveStats = async () => {
-        if (typeof window === 'undefined') return
+    // Writes to the device right away; the returned promise is the cloud sync, which callers
+    // do not need to wait for.
+    const saveStats = (): Promise<void> => {
+        if (typeof window === 'undefined') return Promise.resolve()
 
         persistLocal()
 
-        const userId = currentUserId.value
+        if (saveInFlight) {
+            saveAgain = true
+            return saveInFlight
+        }
+        saveInFlight = (async () => {
+            do {
+                saveAgain = false
+                await pushStatsToCloud()
+            } while (saveAgain)
+        })().finally(() => {
+            saveInFlight = null
+        })
+        return saveInFlight
+    }
+
+    const pushStatsToCloud = async () => {
+        const userId = verifiedUserId.value
 
         // 雲端資料還沒成功讀回來就不要寫：這時本機的徽章／連續天數可能是空白的，
         // 而且還不知道雲端有沒有資料列，無法判斷本機累計是否該整筆算作增量。
@@ -413,6 +472,7 @@ export function useGamePersistence() {
         if (userId) {
             // 送出當下的增量快照；等待回應期間若又有新增量，回來後只扣掉已送出的部分
             const sent = { ...pendingDelta }
+            const isSameAccount = trackAccount(userId)
             try {
                 const args = {
                     p_xp: sent.xp,
@@ -436,6 +496,8 @@ export function useGamePersistence() {
                     ({ data, error } = await supabase.rpc('increment_stats', args))
                 }
 
+                if (!isSameAccount()) return
+
                 if (error?.code === FUNCTION_NOT_FOUND) {
                     // migration 尚未套用：退回舊的整列 upsert，功能照常但仍有多裝置覆蓋問題
                     console.warn('increment_stats RPC not found, falling back to full-row upsert')
@@ -444,12 +506,9 @@ export function useGamePersistence() {
                 }
                 if (error) throw error
 
-                pendingDelta = {
-                    xp: pendingDelta.xp - sent.xp,
-                    minutes: pendingDelta.minutes - sent.minutes,
-                    sessions: pendingDelta.sessions - sent.sessions
-                }
-                if (data) applyCloudRow(data)
+                subtractPendingDelta(sent)
+                // Keep the local best: another game may have ended while this request was running
+                if (data) applyCloudRow(data, true)
                 persistLocal()
             } catch (e) {
                 console.error('Error saving stats to cloud:', e)
@@ -457,8 +516,32 @@ export function useGamePersistence() {
         }
     }
 
+    const subtractPendingDelta = (sent: StatsDelta) => {
+        pendingDelta = {
+            xp: pendingDelta.xp - sent.xp,
+            minutes: pendingDelta.minutes - sent.minutes,
+            sessions: pendingDelta.sessions - sent.sessions
+        }
+    }
+
+    // Before signing out, which clears this device: send what is still only stored here.
+    // Returns false if some progress could not be synced and would be lost.
+    const syncPendingStats = async (): Promise<boolean> => {
+        await loadStats()
+        const isSynced = () => !pendingDelta.xp && !pendingDelta.minutes && !pendingDelta.sessions
+        if (isSynced()) return true
+
+        const userId = verifiedUserId.value
+        if (!userId) return false
+        if (!cloudLoaded.value) await syncFromCloud(userId)
+        await saveStats()
+        return isSynced()
+    }
+
     // increment_stats 不存在時的後備路徑（S01 之前的行為）
     const upsertFullRow = async (userId: string) => {
+        const sent = { ...pendingDelta }
+        const isSameAccount = trackAccount(userId)
         const payload = {
             user_id: userId,
             high_score: stats.value.highScore,
@@ -478,9 +561,10 @@ export function useGamePersistence() {
             .upsert(payload, { onConflict: 'user_id' })
 
         if (error) throw error
+        if (!isSameAccount()) return
 
-        // 整列已寫上去，雲端等於本機，沒有待送的增量了
-        pendingDelta = createEmptyDelta()
+        // 整列已寫上去，送出當下的增量都已包含在內
+        subtractPendingDelta(sent)
         persistLocal()
     }
 
@@ -533,7 +617,7 @@ export function useGamePersistence() {
     const addXP = (amount: number) => {
         const xp = Math.round(amount)
         stats.value.totalXP += xp
-        if (currentUserId.value) pendingDelta.xp += xp
+        if (localUserId()) pendingDelta.xp += xp
     }
 
     const recordAchievement = (level: number) => {
@@ -600,7 +684,7 @@ export function useGamePersistence() {
     const addTrainingTime = (milliseconds: number) => {
         const minutes = Math.max(1, Math.floor(milliseconds / 60000))
         stats.value.totalTimeMinutes += minutes
-        if (currentUserId.value) pendingDelta.minutes += minutes
+        if (localUserId()) pendingDelta.minutes += minutes
         addXP(minutes * 10)
     }
 
@@ -623,6 +707,7 @@ export function useGamePersistence() {
     }
 
     const resetStats = async () => {
+        statsGeneration++
         stats.value = createEmptyStats()
         pendingDelta = createEmptyDelta()
         // 只清本機。雲端改成累加後，這裡不需要也不應該再寫雲端。
@@ -645,6 +730,7 @@ export function useGamePersistence() {
         rankName,
         loadStats,
         saveStats,
+        syncPendingStats,
         recordSession,
         recordAchievement,
         updateHighScore,

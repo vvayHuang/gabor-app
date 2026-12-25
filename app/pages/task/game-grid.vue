@@ -586,10 +586,12 @@ const handleInteraction = (index: number) => {
     }
 };
 
-const saveResult = async (result: SessionResult) => {
+// Saved on the device before this returns; the cloud sync continues in the background,
+// so a stalled connection cannot leave the player on a blank page.
+const saveResult = (result: SessionResult) => {
     isResultSaved = true;
 
-    await persistence.recordSession({
+    persistence.recordSession({
         score: result.score,
         accuracy: result.accuracy,
         correct_count: result.correctCount,
@@ -606,14 +608,14 @@ const saveResult = async (result: SessionResult) => {
     persistence.setDifficultyLevel(result.difficultyLevel);
     // 每 700 分一級，2800 分以上才是 5 級；級距太窄時幾乎每局都滿級
     persistence.recordAchievement(Math.floor(result.score / 700) + 1);
-    await persistence.saveStats();
+    void persistence.saveStats();
 };
 
 const handleGameOver = () => {
     if (!pageContainer.value) return;
     gsap.to(pageContainer.value, {
         opacity: 0, duration: 0.6, ease: 'power2.inOut',
-        onComplete: async () => {
+        onComplete: () => {
             // 淡出期間玩家已確認離開，第一階段的成績已經存了
             if (isResultSaved) return;
             gamePhase.value = 'GAME_OVER';
@@ -621,7 +623,7 @@ const handleGameOver = () => {
 
             gameState.endSession();
 
-            await saveResult(result);
+            saveResult(result);
 
             router.push('/daily-goal');
         }
@@ -632,13 +634,13 @@ const showExitConfirmation = ref(false);
 const isExiting = ref(false);
 const handleExit = () => showExitConfirmation.value = true;
 const cancelExit = () => showExitConfirmation.value = false;
-const confirmExit = async () => {
+const confirmExit = () => {
     // 整局結算已經開始，會自己存檔並前往結果頁
     if (isExiting.value || gamePhase.value === 'GAME_OVER') return;
     isExiting.value = true;
     // 第二階段中途離開：已完成的第一階段照常計入紀錄
     if (stageOneResult.value && !isResultSaved) {
-        await saveResult(stageOneResult.value);
+        saveResult(stageOneResult.value);
     }
     router.push('/prepare');
 };

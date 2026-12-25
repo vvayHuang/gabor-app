@@ -66,7 +66,8 @@
             <Buttons
               v-if="user"
               buttonStyle="Bordered"
-              label="登出"
+              :label="isLoggingOut ? '登出中…' : '登出'"
+              :enabled="!isLoggingOut"
               :destructive="true"
               size="Large"
               labelType="Text"
@@ -80,6 +81,7 @@
               labelType="Text"
               to="/login"
             />
+            <p v-if="logoutError" class="body-sm text-error mt-2 px-2" role="alert">{{ logoutError }}</p>
           </div>
 
           <!-- Delete Account（只有登入的使用者才有帳號可刪） -->
@@ -162,6 +164,8 @@ const isMounted = ref(false);
 const showDeleteConfirmation = ref(false);
 const isDeleting = ref(false);
 const deleteError = ref("");
+const isLoggingOut = ref(false);
+const logoutError = ref("");
 
 onMounted(() => {
   loadSettings();
@@ -174,8 +178,17 @@ const cancelDelete = () => {
 };
 
 const handleLogout = async () => {
+  isLoggingOut.value = true;
+  logoutError.value = "";
   try {
-    await supabase.auth.signOut();
+    // 登出會清空本機資料，還沒同步的進度要先送上雲端
+    if (!(await persistence.syncPendingStats())) {
+      logoutError.value = "還有訓練紀錄沒有同步，現在登出會遺失。請確認網路連線後再試一次。";
+      return;
+    }
+    // signOut() reports a network failure as a returned error, and then the session is still there
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
     // 需等待清空完成再離開，否則 router.push 可能搶在本機資料清乾淨之前發生
     await persistence.resetStats();
     // 登出後回到登入頁重新選擇，不沿用之前的訪客身分
@@ -183,6 +196,9 @@ const handleLogout = async () => {
     router.push("/");
   } catch (e) {
     console.error("Logout failed:", e);
+    logoutError.value = "登出失敗，請確認網路連線後再試一次。";
+  } finally {
+    isLoggingOut.value = false;
   }
 };
 

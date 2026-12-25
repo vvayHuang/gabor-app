@@ -23,6 +23,12 @@ const errorMessage = ref('')
 // 未登入時玩過的紀錄登入後不會保留，登入前先確認
 const showGuestRecordsNotice = ref(false)
 
+// Google 或 Supabase 沒有完成登入（例如使用者按了取消）時，回呼網址帶的是 error 而不是 token
+const describeCallbackError = (params: URLSearchParams) =>
+    params.get('error') === 'access_denied'
+        ? '你已取消 Google 登入。'
+        : '登入沒有完成，請再試一次。'
+
 // 處理 Deep Link 的函數
 const handleDeepLink = async (urlStr: string) => {
     // 嚴格檢查：如果不是 Native 環境，絕對不執行手動解析
@@ -46,6 +52,8 @@ const handleDeepLink = async (urlStr: string) => {
             } catch (e: any) {
                 errorMessage.value = '認證失敗：' + e.message
             }
+        } else {
+            errorMessage.value = describeCallbackError(url.searchParams)
         }
         loading.value = false
         return
@@ -67,6 +75,9 @@ const handleDeepLink = async (urlStr: string) => {
             // 2. 直接在 App 內換頁。session 已經存進 cookie（CapacitorCookies），不需要重新載入；
             // 硬跳轉會讓 WebView 從首頁重新啟動，登入後又播一次歡迎動畫。
             await router.push('/prepare')
+        } else {
+            errorMessage.value = describeCallbackError(hashParams)
+            loading.value = false
         }
     } catch (e: any) {
         console.error('Final Auth sync error:', e.message)
@@ -140,6 +151,7 @@ const confirmGoogleLogin = () => {
 
 const handleGoogleLogin = async () => {
     loading.value = true
+    errorMessage.value = ''
     try {
         const isNative = Capacitor.isNativePlatform();
         const redirectTo = isNative 
