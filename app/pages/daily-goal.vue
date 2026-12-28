@@ -118,7 +118,7 @@ const feedbackText = computed(() => {
     if (rate >= 95) {
         return '眼力極佳！你眼睛好利！';
     } else if (rate >= 85) {
-        return '做得真棒！優秀的視覺敏銳度！';
+        return '做得真棒！觀察力很敏銳！';
     } else if (rate >= 70) {
         return '穩步提升中，繼續加油！';
     } else {

@@ -6,9 +6,9 @@
         <div class="flex-1 flex flex-col">
             <div class="space-y-4">
                 <div class="space-y-2">
-                    <h2 class="title-md-emphasis text-on-background">科學原理：蓋博符號</h2>
+                    <h2 class="title-md-emphasis text-on-background">什麼是蓋博符號？</h2>
                     <p class="body-md text-on-surface-variant">
-                        辨識不同角度的條紋圖案，可以有效刺激大腦視覺中樞，提升視覺學習效果。
+                        蓋博符號是視覺研究常用的條紋圖案。練習時，從相似的條紋中找出角度不同的那一個。
                     </p>
                 </div>
             </div>
