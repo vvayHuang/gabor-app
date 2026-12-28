@@ -1,3 +1,5 @@
+import { googleWoff2 } from './config/google-woff2-fonts';
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   future: {
@@ -52,8 +54,10 @@ export default defineNuxtConfig({
   },
   fonts: {
     families: [
-      { name: 'Noto Sans TC', provider: 'google', weights: ['100', '200', '300', '400', '500', '600', '700', '800', '900'] }
+      // One variable font covers every weight in this range; the app uses 400, 500 and 700.
+      { name: 'Noto Sans TC', provider: 'googleWoff2', weights: ['400 700'] }
     ],
+    providers: { googleWoff2 },
   },
   css: ['~/assets/css/main.css'],
   postcss: {
