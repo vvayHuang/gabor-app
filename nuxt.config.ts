@@ -1,5 +1,9 @@
 import { googleWoff2 } from './config/google-woff2-fonts';
 
+// Web only: shown in search results and link previews. Preview images need an absolute URL.
+const WEB_APP_URL = 'https://gabor-app.vercel.app';
+const DESCRIPTION = '每天幾分鐘，在一格格條紋中找出角度不同的那一個。難度會依你的表現自動調整，練習剛剛好的專注。';
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   future: {
@@ -16,7 +20,13 @@ export default defineNuxtConfig({
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-        { name: 'description', content: '' },
+        { name: 'description', content: DESCRIPTION },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:url', content: WEB_APP_URL },
+        { property: 'og:title', content: '小波' },
+        { property: 'og:description', content: DESCRIPTION },
+        { property: 'og:image', content: `${WEB_APP_URL}/share-image.png` },
+        { name: 'twitter:card', content: 'summary' },
         { name: 'format-detection', content: 'telephone=no' },
       ],
       link: [
