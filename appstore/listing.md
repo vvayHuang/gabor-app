@@ -10,7 +10,7 @@
 
 | 欄位 | 內容 | 備註 |
 | --- | --- | --- |
-| 名稱 | 小波 | 2 字元。若「小波」已被別的 App 使用，可改「小波：視覺專注訓練」 |
+| 名稱 | 小波：視覺專注訓練 | 9 字元。「小波」已被別的 App 使用（2026-12-28 查詢 App Store）。手機主畫面仍顯示「小波」 |
 | 副標題 | 每天幾分鐘的視覺專注練習 | 12 字元 |
 | Bundle ID | `online.vvayhuang.wavelet` | 第一次上傳後不能改 |
 | SKU | `wavelet-ios` | 只給自己看，可自訂 |
@@ -129,7 +129,6 @@ vision,focus,attention,brain,reaction,training,spot the difference,stripes,orien
 其他類別（位置、健康、財務、聯絡人、瀏覽紀錄、診斷、使用數據等）都選「未蒐集」。
 
 > Google 大頭貼只是以網址顯示，App 不上傳也不儲存圖片，因此未列「照片或影片」。若想保守一點也可以加上。
-> 沒有登入頭像時，個人頁會從 `api.dicebear.com` 載入一張固定的預設頭像（`profile.vue:21`），請求不含使用者資料，但隱私權政策寫「無第三方服務」，之後可考慮改成 App 內建圖片。
 
 ## 5. 審核資訊（App Review Information）
 
@@ -155,7 +154,7 @@ The app is not a medical device and makes no medical claims.
 
 - 尺寸：6.9 吋 iPhone，直向 1320 × 2868（iPhone 17 Pro Max 模擬器）。App Store Connect 會用這組自動縮給較小的機型。
 - 數量：最少 1 張、最多 10 張，建議 4–6 張。
-- 檔案：`appstore/screenshots/`（2026-11-02 以訪客模式在模擬器重拍，結果頁等數據來自 Way 實際玩的一局，JPEG、無透明通道；App Store Connect 不接受含透明通道的 PNG）
+- 檔案：`appstore/screenshots/`（2026-11-02 以訪客模式在模擬器重拍，結果頁等數據來自 Way 實際玩的一局；`08` 於 2026-12-28 重拍，JPEG、無透明通道；App Store Connect 不接受含透明通道的 PNG）
 
 | 檔案 | 畫面 | 說明文字建議（若之後要加標題） |
 | --- | --- | --- |
@@ -170,4 +169,4 @@ The app is not a medical device and makes no medical claims.
 
 注意：
 - `04` 只有一天的紀錄，日曆比較空。若想要更好看，可在玩過幾天之後重拍。
-- `07` 是訪客的預設頭像（從 `api.dicebear.com` 載入），名稱顯示「使用者」。
+- `07` 是訪客的預設頭像（App 內建圖片），名稱顯示「使用者」。

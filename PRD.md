@@ -382,18 +382,19 @@ Way 的決定（2026-10-14）：訪客模式與 Apple 登入都做；訓練提�
 - 注意：新 Bundle ID 會被當成另一個 App 安裝，舊的 `gabor-app` 要手動刪除；Apple Developer 需註冊新 App ID（Sign in with Apple 等能力在 R04 時設定在這個 ID 上）。
 
 **R08 不需付費帳號的上架準備（2026-10-19）**：
+- App Store 名稱（2026-12-28，Way 同意）：「小波」已被別的 App 使用，商店名稱改用「小波：視覺專注訓練」；手機主畫面仍顯示「小波」。要等在 App Store Connect 建立 App 時才能確定可用。
 - 背景：沒有加入 Apple Developer Program 就不能上傳 App Store Connect 或 TestFlight，R04（Apple 登入）也要付費帳號；Way 決定暫不付費，先做其餘準備。只要保留 Google 登入，準則 4.8 仍要求 R04，付費後優先做。
 - `ios/App/App/PrivacyInfo.xcprivacy`（加入 `project.pbxproj` 的 Resources）：檢查過 `AppDelegate.swift` 與 `@capacitor/app`、`haptics`、`keyboard`、`status-bar` 的原生程式碼，都沒有用到需申報理由的 API，Capacitor 核心附帶的清單也是空的，因此 `NSPrivacyAccessedAPITypes` 為空。蒐集的資料依隱私權政策申報：電子郵件、姓名、使用者 ID、遊戲內容，皆與身分連結、用於 App 功能、不用於追蹤。
 - `Info.plist` 加 `ITSAppUsesNonExemptEncryption = NO`（只用 HTTPS），每次上傳不必再回答出口加密問題。
 - `appstore/listing.md`：App Store Connect 資料草稿（名稱、副標題、繁中與英文描述、關鍵字、類別建議、App 隱私問卷對照、審核備註）。描述避免醫療宣稱。
-- `appstore/screenshots/`：6.9 吋（iPhone 17 Pro Max 模擬器，1320×2868）8 張，訪客模式拍攝，JPEG 無透明通道。2026-11-02 全部重拍，結果頁數據來自 Way 實際玩的一局（成功率 70%、平均反應 0.58 秒）。
+- `appstore/screenshots/`：6.9 吋（iPhone 17 Pro Max 模擬器，1320×2868）8 張，訪客模式拍攝，JPEG 無透明通道。2026-11-02 全部重拍，結果頁數據來自 Way 實際玩的一局（成功率 70%、平均反應 0.58 秒）。`08-game-dark.jpg` 於 2026-12-28 重拍（進度條底色已可見）。
 - [x] 模擬器（iPhone 17 Pro Max，iOS 26.5，iOS 27.1 SDK）：建置成功，App 內含 `PrivacyInfo.xcprivacy`，`Info.plist` 的 `ITSAppUsesNonExemptEncryption` 為 false；App 可正常遊玩一局
 - [x] 結果頁截圖重拍（2026-11-02），不再是 10.73 秒的不自然數據
 - [ ] 紀錄頁截圖只有一天的紀錄，日曆偏空，可在累積幾天後重拍
 - 觀察（2026-11-02，模擬器）：按「開始」進入訓練時 WebContent 當機一次，當機位置在 JavaScriptCore 的 DFG 編譯器，WebView 重新載入也失敗而停在白畫面；重開 App 後恢復，本機資料未遺失，之後未再發生。未在實機重現，原因未確認。
-- 觀察（2026-11-02）：深色模式訓練頁看不到進度條底色（`ProgressIndicators.vue` 的 `bg-surface-dim` 與背景幾乎同色），未修改。
+- 觀察（2026-11-02）：深色模式訓練頁看不到進度條底色（`ProgressIndicators.vue` 的 `bg-surface-dim` 與背景幾乎同色）。已修正（`4023500`）。
 - [ ] 隱私清單與隱私問卷要等第一次上傳後，在 App Store Connect 確認沒有警告
-- 觀察：訪客沒有頭像時，個人頁從 `api.dicebear.com` 載入預設頭像（`profile.vue:21`），與隱私權政策「無第三方服務」的說法不完全一致，之後可考慮改成 App 內建圖片（未修改）。
+- 觀察：訪客沒有頭像時，個人頁從 `api.dicebear.com` 載入預設頭像（`profile.vue:21`），與隱私權政策「無第三方服務」的說法不完全一致。已改成 App 內建圖片（`d8e858b`）。
 
 **上架前實測**（R 項目完成後，用 TestFlight／Release 版本）：
 - [ ] 全新安裝的新帳號：教學 → 第一局 → 雲端建立資料列（目前所有實測都是既有帳號）
