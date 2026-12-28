@@ -11,6 +11,7 @@ export default defineNuxtConfig({
     pageTransition: false,
     layoutTransition: false,
     head: {
+      htmlAttrs: { lang: 'zh-Hant-TW' },
       title: '小波',
       meta: [
         { charset: 'utf-8' },

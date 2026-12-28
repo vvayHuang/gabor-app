@@ -1,8 +1,8 @@
 <template>
   <div class="flex items-center justify-between py-4 w-full bg-transparent h-auto">
-    <!-- Close Button -->
-    <IconButton icon="material-symbols:close" size="x-small" icon-size="20" color-class="text-primary" class="shrink-0"
-      @click="$emit('exit')" />
+    <!-- Close Button: the ::before extends the tap area to 44px without changing how it looks -->
+    <IconButton icon="material-symbols:close" size="x-small" icon-size="20" color-class="text-primary" class="shrink-0 relative before:absolute before:-inset-2"
+      aria-label="離開訓練" @click="$emit('exit')" />
 
     <!-- Progress Bar -->
     <ProgressIndicators :current="current" :total="total" class="flex-1 ml-4" />

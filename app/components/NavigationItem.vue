@@ -16,6 +16,7 @@ const props = withDefaults(defineProps<Props>(), {
 <template>
   <NuxtLink 
     :to="props.to"
+    :aria-label="props.showLabel ? undefined : props.label"
     class="nav-item group"
     :class="[props.size === 'small' ? 'is-small' : 'is-normal']"
   >

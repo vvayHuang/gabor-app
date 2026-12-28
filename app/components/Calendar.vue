@@ -7,16 +7,19 @@
           {{ currentYear }}年 {{ currentMonth + 1 }}月
         </h2>
       </div>
+      <!-- The ::before extends each tap area to 44px without changing how the buttons look -->
       <div class="flex flex-row gap-4">
         <button 
           @click="prevMonth"
-          class="w-7 h-7 flex items-center justify-center rounded-full hover:bg-surface-variant transition-colors"
+          aria-label="上個月"
+          class="relative before:absolute before:-inset-2 w-7 h-7 flex items-center justify-center rounded-full hover:bg-surface-variant transition-colors"
         >
           <Icon name="material-symbols:arrow-back-ios-new-rounded" size="16" class="text-on-surface" />
         </button>
         <button 
           @click="nextMonth"
-          class="w-7 h-7 flex items-center justify-center rounded-full hover:bg-surface-variant transition-colors"
+          aria-label="下個月"
+          class="relative before:absolute before:-inset-2 w-7 h-7 flex items-center justify-center rounded-full hover:bg-surface-variant transition-colors"
         >
           <Icon name="material-symbols:arrow-forward-ios-rounded" size="16" class="text-on-surface" />
         </button>

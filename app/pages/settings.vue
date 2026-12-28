@@ -7,6 +7,7 @@
       <template #left>
         <NuxtLink
           to="/profile"
+          aria-label="返回個人資料"
           class="w-11 h-11 flex items-center justify-center rounded-full bg-surface-container transition-colors hover:bg-surface-variant text-on-surface lg:hidden"
         >
           <Icon name="material-symbols:arrow-back-ios-new-rounded" size="17" />
@@ -24,6 +25,7 @@
           <div class="flex items-center justify-between w-full h-7 gap-6">
             <span class="body-lg text-on-background">聲音</span>
             <Switch
+              aria-label="聲音"
               :model-value="isMounted && isSoundEnabled"
               @update:model-value="toggleSound"
             />
@@ -32,6 +34,7 @@
           <div class="flex items-center justify-between w-full h-7 gap-6">
             <span class="body-lg text-on-background">深色模式</span>
             <Switch
+              aria-label="深色模式"
               :model-value="isMounted && isDarkMode"
               @update:model-value="toggleDarkMode"
             />
@@ -100,36 +103,43 @@
     </div>
 
     <!-- Delete Account Confirmation Dialog -->
-    <div
-      v-if="showDeleteConfirmation"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm mb-0"
-    >
+    <Teleport v-if="showDeleteConfirmation" to="body">
       <div
-        class="bg-surface-container-high p-6 rounded-2xl shadow-xl max-w-sm w-full mx-4 border border-outline-variant"
+        class="antialiased fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm mb-0"
       >
-        <h3 class="text-xl font-bold text-on-surface mb-2">確定要刪除帳號嗎？</h3>
-        <p class="text-on-surface-variant mb-6">
-          你的帳號、等級、訓練紀錄與徽章都會永久刪除，無法復原。
-        </p>
-        <p v-if="deleteError" class="text-error mb-4">{{ deleteError }}</p>
-        <div class="flex justify-end space-x-3">
-          <button
-            class="px-4 py-2 text-on-surface-variant hover:text-on-surface hover:bg-on-surface/10 rounded-full transition"
-            :disabled="isDeleting"
-            @click="cancelDelete"
-          >
-            取消
-          </button>
-          <button
-            class="px-4 py-2 bg-error text-on-error hover:bg-error-container hover:text-on-error-container rounded-full transition font-medium disabled:opacity-60"
-            :disabled="isDeleting"
-            @click="handleDeleteAccount"
-          >
-            {{ isDeleting ? "刪除中…" : "刪除" }}
-          </button>
+        <div
+          ref="deleteDialog"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-dialog-title"
+          aria-describedby="delete-dialog-text"
+          tabindex="-1"
+          class="outline-none bg-surface-container-high p-6 rounded-2xl shadow-xl max-w-sm w-full mx-4 border border-outline-variant"
+        >
+          <h3 id="delete-dialog-title" class="text-xl font-bold text-on-surface mb-2">確定要刪除帳號嗎？</h3>
+          <p id="delete-dialog-text" class="text-on-surface-variant mb-6">
+            你的帳號、等級、訓練紀錄與徽章都會永久刪除，無法復原。
+          </p>
+          <p v-if="deleteError" class="text-error mb-4">{{ deleteError }}</p>
+          <div class="flex justify-end space-x-3">
+            <button
+              class="px-4 py-2 text-on-surface-variant hover:text-on-surface hover:bg-on-surface/10 rounded-full transition"
+              :disabled="isDeleting"
+              @click="cancelDelete"
+            >
+              取消
+            </button>
+            <button
+              class="px-4 py-2 bg-error text-on-error hover:bg-error-container hover:text-on-error-container rounded-full transition font-medium disabled:opacity-60"
+              :disabled="isDeleting"
+              @click="handleDeleteAccount"
+            >
+              {{ isDeleting ? "刪除中…" : "刪除" }}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -176,6 +186,12 @@ const cancelDelete = () => {
   showDeleteConfirmation.value = false;
   deleteError.value = "";
 };
+
+const deleteDialog = ref<HTMLElement | null>(null);
+// Like the cancel button, Escape does nothing while the account is being deleted
+useModalDialog(deleteDialog, showDeleteConfirmation, () => {
+  if (!isDeleting.value) cancelDelete();
+});
 
 const handleLogout = async () => {
   isLoggingOut.value = true;

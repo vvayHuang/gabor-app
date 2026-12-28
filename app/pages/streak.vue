@@ -70,7 +70,7 @@ const rollingWindow = computed(() => {
                     <Icon v-if="day.isToday" name="material-symbols:arrow-drop-down-rounded" size="32"
                         class="absolute -top-7 text-primary" />
                     <!-- Label -->
-                    <span class="body-lg" :class="day.isToday ? 'text-primary font-bold' : 'text-on-background/40'">
+                    <span class="body-lg" :class="day.isToday ? 'text-primary font-bold' : 'text-on-surface-variant'">
                         {{ day.label }}
                     </span>
                     <!-- Dot -->

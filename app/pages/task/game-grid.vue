@@ -22,28 +22,31 @@
         </template>
 
         <!-- Exit Confirmation Dialog -->
-        <div v-if="showExitConfirmation"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm mb-0">
+        <Teleport v-if="showExitConfirmation" to="body">
             <div
-                class="bg-surface-container-high p-6 rounded-2xl shadow-xl max-w-sm w-full mx-4 border border-outline-variant">
-                <h3 class="text-xl font-bold text-on-surface mb-2">確定要離開嗎？</h3>
-                <p class="text-on-surface-variant mb-6">
-                    {{ stageOneResult ? '第一階段會計入紀錄，第二階段不會。' : '您的進度將會遺失。' }}
-                </p>
-                <div class="flex justify-end space-x-3">
-                    <button
-                        class="px-4 py-2 text-on-surface-variant hover:text-on-surface hover:bg-on-surface/10 rounded-full transition"
-                        @click="cancelExit">
-                        取消
-                    </button>
-                    <button
-                        class="px-4 py-2 bg-error text-on-error hover:bg-error-container hover:text-on-error-container rounded-full transition font-medium"
-                        :disabled="isExiting" @click="confirmExit">
-                        離開
-                    </button>
+                class="antialiased fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm mb-0">
+                <div ref="exitDialog" role="alertdialog" aria-modal="true" aria-labelledby="exit-dialog-title"
+                    aria-describedby="exit-dialog-text" tabindex="-1"
+                    class="outline-none bg-surface-container-high p-6 rounded-2xl shadow-xl max-w-sm w-full mx-4 border border-outline-variant">
+                    <h3 id="exit-dialog-title" class="text-xl font-bold text-on-surface mb-2">確定要離開嗎？</h3>
+                    <p id="exit-dialog-text" class="text-on-surface-variant mb-6">
+                        {{ stageOneResult ? '第一階段會計入紀錄，第二階段不會。' : '您的進度將會遺失。' }}
+                    </p>
+                    <div class="flex justify-end space-x-3">
+                        <button
+                            class="px-4 py-2 text-on-surface-variant hover:text-on-surface hover:bg-on-surface/10 rounded-full transition"
+                            @click="cancelExit">
+                            取消
+                        </button>
+                        <button
+                            class="px-4 py-2 bg-error text-on-error hover:bg-error-container hover:text-on-error-container rounded-full transition font-medium"
+                            :disabled="isExiting" @click="confirmExit">
+                            離開
+                        </button>
+                    </div>
                 </div>
             </div>
-        </div>
+        </Teleport>
 
         <!-- Game Grid Container -->
         <div v-if="gameStarted && !showPhaseTransition"
@@ -103,6 +106,7 @@ import { useGamePersistence } from '~/composables/useGamePersistence';
 import { useAppSettings } from '~/composables/useAppSettings';
 import { useGaborAppearance } from '~/composables/useGaborAppearance';
 import { useAudio } from '~/composables/useAudio';
+import { useModalDialog } from '~/composables/useModalDialog';
 import type { GaborParams } from '~/types/gabor';
 
 const router = useRouter();
@@ -649,6 +653,8 @@ const showExitConfirmation = ref(false);
 const isExiting = ref(false);
 const handleExit = () => showExitConfirmation.value = true;
 const cancelExit = () => showExitConfirmation.value = false;
+const exitDialog = ref<HTMLElement | null>(null);
+useModalDialog(exitDialog, showExitConfirmation, cancelExit);
 const confirmExit = () => {
     // 整局結算已經開始，會自己存檔並前往結果頁
     if (isExiting.value || gamePhase.value === 'GAME_OVER') return;
