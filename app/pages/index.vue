@@ -2,15 +2,8 @@
     <div class="flex-1 flex flex-col items-center justify-center bg-background overflow-hidden relative">
         <!-- Splash Screen Elements -->
         <div class="flex flex-col items-center justify-center absolute inset-0 pointer-events-none">
-            <!-- Phase 1: Logo Section -->
             <div ref="logoContainer" class="flex items-center justify-center opacity-0 scale-90">
                 <Logo class="w-[200px] h-auto text-on-background" />
-            </div>
-
-            <!-- Phase 2: Welcome Text Section -->
-            <div ref="welcomeTextContainer" class="flex flex-col items-center space-y-2 opacity-0 absolute">
-                <h1 class="headline-lg-emphasis text-on-background">歡迎</h1>
-                <p class="headline-sm text-on-background opacity-80">很高興再次見到你！</p>
             </div>
         </div>
     </div>
@@ -21,12 +14,12 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import gsap from 'gsap'
 import { useAppSettings } from '~/composables/useAppSettings';
+import { prefersReducedMotion } from '~/utils/motion';
 
 const router = useRouter()
 const settings = useAppSettings()
 const user = useSupabaseUser()
 const logoContainer = ref<HTMLElement | null>(null)
-const welcomeTextContainer = ref<HTMLElement | null>(null)
 
 // useSupabaseUser() stays null until the stored session is verified over the network,
 // so a failed check at launch would show the login page to a signed-in user.
@@ -44,7 +37,11 @@ const hasStoredSession = () =>
 
 onMounted(() => {
     settings.loadSettings();
-    if (logoContainer.value && welcomeTextContainer.value) {
+    if (logoContainer.value) {
+        // With reduced motion the logo only fades
+        const reduceMotion = prefersReducedMotion();
+        if (reduceMotion) gsap.set(logoContainer.value, { scale: 1 });
+
         const tl = gsap.timeline({
             onComplete: () => {
                 // 動畫結束後檢查登入狀態：本機有 session（即使還沒連網驗證）就進準備頁；
@@ -57,36 +54,22 @@ onMounted(() => {
             }
         });
 
-        // Animation sequence
+        // Nothing is loading behind this, so keep it short: every launch waits for it (1.7 seconds)
         tl
-            // 1. Show Logo alone
+            // 1. Show Logo
             .to(logoContainer.value, {
                 duration: 0.8,
                 opacity: 1,
                 scale: 1,
-                ease: "power2.out",
-                delay: 0.5
+                ease: "power2.out"
             })
             // 2. Hide Logo
             .to(logoContainer.value, {
                 duration: 0.5,
                 opacity: 0,
-                scale: 0.95,
+                scale: reduceMotion ? 1 : 0.95,
                 ease: "power2.inOut",
-                delay: 1.0
-            })
-            // 3. Show Welcome Text
-            .to(welcomeTextContainer.value, {
-                duration: 0.8,
-                opacity: 1,
-                ease: "power2.out"
-            })
-            // 4. Hide Welcome Text
-            .to(welcomeTextContainer.value, {
-                duration: 0.5,
-                opacity: 0,
-                ease: "power2.inOut",
-                delay: 1.2
+                delay: 0.4
             });
     }
 })

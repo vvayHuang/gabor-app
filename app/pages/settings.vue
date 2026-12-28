@@ -209,7 +209,7 @@ const handleLogout = async () => {
     await persistence.resetStats();
     // 登出後回到登入頁重新選擇，不沿用之前的訪客身分
     setGuestMode(false);
-    router.push("/");
+    router.push("/login");
   } catch (e) {
     console.error("Logout failed:", e);
     logoutError.value = "登出失敗，請確認網路連線後再試一次。";
@@ -232,7 +232,7 @@ const handleDeleteAccount = async () => {
     await persistence.resetStats();
     setGuestMode(false);
     showDeleteConfirmation.value = false;
-    router.push("/");
+    router.push("/login");
   } catch (e) {
     console.error("Delete account failed:", e);
     deleteError.value = "刪除失敗，請確認網路連線後再試一次。";
