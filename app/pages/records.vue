@@ -118,7 +118,7 @@ onUnmounted(() => {
                                 <span
                                     class="label-sm text-on-surface-variant font-bold uppercase tracking-widest mb-2.5">升級進度</span>
                                 <div class="flex items-center space-x-4">
-                                    <div class="flex-1 h-2 bg-on-surface/[0.08] rounded-full overflow-hidden">
+                                    <div class="flex-1 h-2 bg-surface-variant rounded-full overflow-hidden">
                                         <div class="h-full bg-primary transition-all duration-1000 ease-out rounded-full"
                                             :style="{ width: persistence.levelProgress.value + '%' }"></div>
                                     </div>

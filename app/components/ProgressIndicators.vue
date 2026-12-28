@@ -1,7 +1,7 @@
 <template>
     <div class="flex items-center">
         <!-- Progress Track -->
-        <div class="relative h-[6px] bg-surface-dim rounded-full overflow-hidden w-full">
+        <div class="relative h-[6px] bg-surface-variant rounded-full overflow-hidden w-full">
             <!-- Progress Fill -->
             <div ref="progressFill" class="absolute top-0 left-0 h-full bg-primary rounded-full w-0">
             </div>
