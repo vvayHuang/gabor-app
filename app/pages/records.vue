@@ -26,7 +26,7 @@ const accuracyTrend = computed(() => {
     const [year, month, day] = today.value.split('-').map(Number);
     const days = Array.from({ length: 7 }, (_, i) => {
         const date = new Date(year!, month! - 1, day! - (6 - i));
-        return { key: localDateKey(date), label: i === 6 ? '今天' : WEEKDAY_LABELS[date.getDay()]! };
+        return { key: localDateKey(date), label: i === 6 ? '今天' : WEEKDAY_LABELS[date.getDay()]!, isToday: i === 6 };
     });
 
     const byDay = new Map<string, number[]>();
@@ -38,13 +38,17 @@ const accuracyTrend = computed(() => {
         byDay.set(key, list);
     }
 
+    const data = days.map(d => {
+        const list = byDay.get(d.key);
+        if (!list || list.length === 0) return null;
+        return Math.round(list.reduce((sum, v) => sum + v, 0) / list.length);
+    });
+    const spoken = days.flatMap((d, i) => data[i] === null ? [] : [`${d.isToday ? d.label : `星期${d.label}`} ${data[i]}%`]);
+
     return {
         labels: days.map(d => d.label),
-        data: days.map(d => {
-            const list = byDay.get(d.key);
-            if (!list || list.length === 0) return null;
-            return Math.round(list.reduce((sum, v) => sum + v, 0) / list.length);
-        }),
+        data,
+        summary: `過去 7 天的平均準確度：${spoken.join('、')}。${spoken.length < days.length ? '其他日子沒有訓練。' : ''}`,
     };
 });
 
@@ -130,7 +134,7 @@ onUnmounted(() => {
                     </div>
 
                     <!-- 4. Accuracy Trend -->
-                    <TrendChart :data="accuracyTrend.data" :labels="accuracyTrend.labels" />
+                    <TrendChart :data="accuracyTrend.data" :labels="accuracyTrend.labels" :summary="accuracyTrend.summary" />
                 </div>
             </div>
         </div>

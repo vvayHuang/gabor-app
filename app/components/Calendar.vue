@@ -6,6 +6,7 @@
         <h2 class="text-base font-bold text-on-surface-variant mix-blend-plus-darker">
           {{ currentYear }}年 {{ currentMonth + 1 }}月
         </h2>
+        <p class="sr-only" aria-live="polite">{{ monthAnnouncement }}</p>
       </div>
       <!-- The ::before extends each tap area to 44px without changing how the buttons look -->
       <div class="flex flex-row gap-4">
@@ -41,8 +42,9 @@
         <!-- Empty cells for padding start of month -->
         <div v-for="n in paddingDays" :key="'empty-'+n" class="h-12 w-full"></div>
         
-        <!-- Actual Days -->
+        <!-- Actual Days. role="text" (WebKit) reads the label without adding "image"; others use img -->
         <div v-for="day in daysInMonth" :key="day" 
+          role="text img" :aria-label="dayLabel(day)"
           class="h-12 flex items-center justify-center relative group">
           
           <!-- Achievement Background (Capsule Style) -->
@@ -53,6 +55,7 @@
 
           <!-- Day Text -->
           <div 
+            aria-hidden="true"
             class="relative z-10 w-10 h-10 flex items-center justify-center text-base transition-all"
             :class="[
               hasAchievement(day) ? 'text-on-primary' : 'text-on-surface',
@@ -104,10 +107,12 @@ const daysInMonth = computed(() => {
 
 const prevMonth = () => {
   showMonth(new Date(currentYear.value, currentMonth.value - 1, 1))
+  announceMonth()
 }
 
 const nextMonth = () => {
   showMonth(new Date(currentYear.value, currentMonth.value + 1, 1))
+  announceMonth()
 }
 
 const isToday = (day: number) => {
@@ -123,6 +128,17 @@ const hasAchievement = (day: number) => {
   if (day < 1 || day > daysInMonth.value) return false
   const dateKey = `${currentYear.value}-${String(currentMonth.value + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
   return !!props.achievements?.[dateKey]
+}
+
+// Screen reader text: the color and the circle are the only other signs of a trained day and today
+const dayLabel = (day: number) =>
+  `${currentMonth.value + 1}月${day}日${isToday(day) ? '，今天' : ''}${hasAchievement(day) ? '，已訓練' : ''}`
+
+// Read out after changing the month; empty until then so that nothing is announced on load
+const monthAnnouncement = ref('')
+const announceMonth = () => {
+  const trained = Array.from({ length: daysInMonth.value }, (_, i) => i + 1).filter(hasAchievement).length
+  monthAnnouncement.value = `${currentYear.value}年${currentMonth.value + 1}月，${trained ? `訓練了 ${trained} 天` : '沒有訓練'}`
 }
 
 // 取得膠囊樣式的 Class

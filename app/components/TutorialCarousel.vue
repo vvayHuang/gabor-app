@@ -37,7 +37,7 @@
             </div>
 
             <!-- Step 3 logic (Records) -->
-            <div v-else class="w-full max-w-[420px] px-4 space-y-6">
+            <div v-else class="w-full max-w-[420px] px-4 space-y-6" aria-hidden="true">
                 <div class="space-y-4">
                     <div class="flex items-end space-x-4">
                         <h3 class="display-lg-emphasis text-primary">7</h3>

@@ -18,7 +18,7 @@
                         <div class="relative">
                             <div
                                 class="w-[88px] h-[88px] bg-surface-variant rounded-full overflow-hidden flex-shrink-0 border-2 border-on-surface/[0.05] p-1">
-                                <img :src="avatarUrl" alt="Avatar" class="w-full h-full object-cover rounded-full"
+                                <img :src="avatarUrl" alt="" class="w-full h-full object-cover rounded-full"
                                     @error="avatarFailed = true">
                             </div>
                         </div>
@@ -74,17 +74,21 @@
 
                         <div class="grid grid-cols-4 lg:grid-cols-3 gap-6">
                             <div v-for="ach in achievements" :key="ach.id"
-                                class="flex flex-col items-center space-y-2 group cursor-help" :title="ach.description">
-                                <div class="relative transition-transform duration-300 group-hover:scale-110">
-                                    <HonorShape :index="ach.shapeIndex" :class="isUnlocked(ach) ? '' : 'grayscale opacity-30'" />
-                                    <div v-if="!isUnlocked(ach)" class="absolute inset-0 flex items-center justify-center">
-                                        <Icon name="material-symbols:lock-outline" size="16" class="text-on-surface/50" />
+                                class="group cursor-help" :title="ach.description">
+                                <!-- Read as one item: name, state and condition (role="text" is WebKit's, others use img) -->
+                                <div class="flex flex-col items-center space-y-2" role="text img"
+                                    :aria-label="`${ach.name}，${isUnlocked(ach) ? '已解鎖' : '未解鎖'}，${ach.description}`">
+                                    <div class="relative transition-transform duration-300 group-hover:scale-110" aria-hidden="true">
+                                        <HonorShape :index="ach.shapeIndex" :class="isUnlocked(ach) ? '' : 'grayscale opacity-30'" />
+                                        <div v-if="!isUnlocked(ach)" class="absolute inset-0 flex items-center justify-center">
+                                            <Icon name="material-symbols:lock-outline" size="16" class="text-on-surface/50" />
+                                        </div>
                                     </div>
+                                    <span class="label-sm text-center leading-tight font-medium" aria-hidden="true"
+                                        :class="isUnlocked(ach) ? 'text-on-surface' : 'text-on-surface-variant'">
+                                        {{ ach.name }}
+                                    </span>
                                 </div>
-                                <span class="label-sm text-center leading-tight font-medium"
-                                    :class="isUnlocked(ach) ? 'text-on-surface' : 'text-on-surface-variant'">
-                                    {{ ach.name }}
-                                </span>
                             </div>
                         </div>
                     </div>
@@ -125,8 +129,8 @@ const achievements = [
     { id: 'first_run', name: '初次體驗', shapeIndex: 1, description: '完成第一次訓練', check: (stats: any) => stats.totalXP > 0 },
     { id: 'streak_3', name: '毅力初現', shapeIndex: 2, description: '連續訓練 3 天', check: (stats: any) => stats.consecutiveDays >= 3 },
     { id: 'level_10', name: '中級觀察員', shapeIndex: 3, description: '等級達到 10 級', check: (stats: any) => Math.floor(Math.sqrt(stats.totalXP / 100)) + 1 >= 10 },
-    { id: 'pro_trainer', name: '訓練狂人', shapeIndex: 4, description: '累計訓練超過 60 分鐘', check: (stats: any) => stats.totalTimeMinutes >= 60 },
-    { id: 'high_scorer', name: '神準之眼', shapeIndex: 5, description: '歷史最高分超過 3500', check: (stats: any) => stats.highScore >= 3500 },
+    { id: 'pro_trainer', name: '訓練狂人', shapeIndex: 4, description: '累計訓練 60 分鐘以上', check: (stats: any) => stats.totalTimeMinutes >= 60 },
+    { id: 'high_scorer', name: '神準之眼', shapeIndex: 5, description: '歷史最高分 3500 分以上', check: (stats: any) => stats.highScore >= 3500 },
 ];
 
 const isUnlocked = (ach: any) => {

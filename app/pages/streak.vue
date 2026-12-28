@@ -45,10 +45,15 @@ const rollingWindow = computed(() => {
         const dayLabel = fullDays[targetDate.getDay()];
         const hasAchieved = !!persistence.stats.value.achievements[dateKey];
         
+        // Screen reader text for the dot. The coming days only have their name.
+        const dayName = i === 3 ? '今天' : `星期${dayLabel}`;
+        const spokenState = hasAchieved ? '，已訓練' : i < 3 ? '，沒有訓練' : i === 3 ? '，還沒訓練' : '';
+
         return {
             label: dayLabel,
             active: hasAchieved,
-            isToday: i === 3
+            isToday: i === 3,
+            spoken: dayName + spokenState
         };
     });
 });
@@ -65,16 +70,17 @@ const rollingWindow = computed(() => {
 
             <!-- Rolling Streak Dots -->
             <div class="flex items-center space-x-5">
-                <div v-for="(day, index) in rollingWindow" :key="index" class="relative flex flex-col items-center space-y-2">
+                <div v-for="(day, index) in rollingWindow" :key="index" class="relative flex flex-col items-center space-y-2"
+                    role="text img" :aria-label="day.spoken">
                     <!-- Arrow (Always at index 3 because index 3 is Today) -->
                     <Icon v-if="day.isToday" name="material-symbols:arrow-drop-down-rounded" size="32"
                         class="absolute -top-7 text-primary" />
                     <!-- Label -->
-                    <span class="body-lg" :class="day.isToday ? 'text-primary font-bold' : 'text-on-surface-variant'">
+                    <span class="body-lg" aria-hidden="true" :class="day.isToday ? 'text-primary font-bold' : 'text-on-surface-variant'">
                         {{ day.label }}
                     </span>
                     <!-- Dot -->
-                    <div class="w-8 h-8 rounded-full transition-all duration-300 flex items-center justify-center" :class="[
+                    <div aria-hidden="true" class="w-8 h-8 rounded-full transition-all duration-300 flex items-center justify-center" :class="[
                         day.active ? 'bg-primary shadow-[0_0_10px_color-mix(in_srgb,var(--color-primary)_30%,transparent)]' : 'bg-surface-variant',
                         day.isToday ? 'scale-110 border-2 border-primary-fixed' : ''
                     ]">

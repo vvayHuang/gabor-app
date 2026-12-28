@@ -5,10 +5,11 @@
       <span class="label-md text-primary font-bold">過去 7 天</span>
     </div>
 
-    <!-- Chart -->
-    <div class="relative w-full mt-4">
+    <!-- Chart: read as one image; without data the empty state text is read instead -->
+    <div class="relative w-full mt-4" :role="points.length ? 'img' : undefined"
+      :aria-label="points.length ? summary : undefined">
       <div class="relative w-full h-32">
-        <svg class="absolute inset-0 w-full h-full overflow-visible" viewBox="0 0 100 40" preserveAspectRatio="none">
+        <svg aria-hidden="true" class="absolute inset-0 w-full h-full overflow-visible" viewBox="0 0 100 40" preserveAspectRatio="none">
           <!-- Grid Lines：0%、50%、100% -->
           <line v-for="y in [0, 20, 40]" :key="y" x1="0" :y1="y" x2="100" :y2="y" stroke="currentColor"
             stroke-width="1" vector-effect="non-scaling-stroke" class="text-outline-variant/50" />
@@ -41,7 +42,7 @@
       </div>
 
       <!-- X-Axis Labels -->
-      <div class="flex justify-between mt-2">
+      <div class="flex justify-between mt-2" aria-hidden="true">
         <span v-for="(label, i) in labels" :key="i"
           class="w-0 flex justify-center text-[10px] text-on-surface-variant font-medium whitespace-nowrap">{{ label }}</span>
       </div>
@@ -57,6 +58,8 @@ const props = defineProps<{
   data: (number | null)[];
   // X 軸標籤，數量與 data 相同
   labels: string[];
+  // Screen reader text for the values in the chart
+  summary: string;
 }>();
 
 // 將 0-100 的數據映射到 SVG 的 0-40 座標 (y 反轉)，只保留有資料的日子
