@@ -65,17 +65,29 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 
 const props = defineProps<{
   // 傳入的紀錄資料，Key 為 "YYYY-MM-DD"
   achievements?: Record<string, string>
 }>()
 
-const displayDate = ref(new Date())
+// The page can be rendered on another day than the device's (a UTC server, or an older build).
+// Hydrate with that same month, then switch to the device's. Hydration does not correct classes,
+// so a day circled during rendering would stay circled: only mark today once mounted.
+const currentYear = useState('calendar-year', () => new Date().getFullYear())
+const currentMonth = useState('calendar-month', () => new Date().getMonth())
+const isMounted = ref(false)
 
-const currentYear = computed(() => displayDate.value.getFullYear())
-const currentMonth = computed(() => displayDate.value.getMonth())
+const showMonth = (date: Date) => {
+  currentYear.value = date.getFullYear()
+  currentMonth.value = date.getMonth()
+}
+
+onMounted(() => {
+  showMonth(new Date())
+  isMounted.value = true
+})
 
 // 計算該月第一天是星期幾 (0-6)
 const paddingDays = computed(() => {
@@ -88,14 +100,15 @@ const daysInMonth = computed(() => {
 })
 
 const prevMonth = () => {
-  displayDate.value = new Date(currentYear.value, currentMonth.value - 1, 1)
+  showMonth(new Date(currentYear.value, currentMonth.value - 1, 1))
 }
 
 const nextMonth = () => {
-  displayDate.value = new Date(currentYear.value, currentMonth.value + 1, 1)
+  showMonth(new Date(currentYear.value, currentMonth.value + 1, 1))
 }
 
 const isToday = (day: number) => {
+  if (!isMounted.value) return false
   const today = new Date()
   return today.getDate() === day && 
          today.getMonth() === currentMonth.value && 
