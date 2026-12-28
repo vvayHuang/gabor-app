@@ -95,6 +95,30 @@ const readUnconfirmedSync = (): StatsSync | null => {
     }
 }
 
+// Set until this device has read the account's cloud stats once (new device, reinstalled app,
+// switched account). Until then the local difficulty only starts from 1, so it must not replace
+// the cloud's, however recent it is.
+const CLOUD_UNREAD_KEY = 'gabor_cloud_stats_unread'
+
+let cloudUnread = false
+// The cloud difficulty arrived for the first time during a game that had started without it,
+// so that game's result says nothing about the player's real level
+let skipGameDifficulty = false
+
+// How long a page may wait for the first cloud read before it goes on with the local data
+const CLOUD_WAIT_MS = 3000
+// A stalled request never fails by itself and would block every later sync
+const REQUEST_TIMEOUT_MS = 10000
+
+let cloudWaitUntil = 0
+
+// AbortSignal.timeout() needs iOS 16; the app supports iOS 15
+const requestTimeout = (): AbortSignal => {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+    return controller.signal
+}
+
 // PostgREST 找不到函式（migration 尚未套用）時的錯誤碼
 const FUNCTION_NOT_FOUND = 'PGRST202'
 
@@ -206,6 +230,11 @@ export function useGamePersistence() {
         } else {
             localStorage.removeItem(UNCONFIRMED_SYNC_KEY)
         }
+        if (cloudUnread) {
+            localStorage.setItem(CLOUD_UNREAD_KEY, '1')
+        } else {
+            localStorage.removeItem(CLOUD_UNREAD_KEY)
+        }
         const owner = localUserId()
         if (owner) {
             localStorage.setItem(STORAGE_OWNER_KEY, owner)
@@ -221,9 +250,7 @@ export function useGamePersistence() {
         // 只有「同一個帳號且已載入過」才可略過；帳號切換時必須重新載入，
         // 否則新帳號會沿用前一位使用者的統計，並在結算時 upsert 覆蓋雲端資料。
         if (isLoaded.value && loadedUserId.value === userId) {
-            // The cloud could not be reached last time (e.g. launched offline): try again,
-            // without holding up the page
-            if (userId && !cloudLoaded.value) void syncFromCloud(userId)
+            await waitForCloud(userId)
             return
         }
 
@@ -240,6 +267,7 @@ export function useGamePersistence() {
             stats.value = createEmptyStats()
             pendingDelta = createEmptyDelta()
             unconfirmedSync = null
+            cloudUnread = true
             localStorage.removeItem(STORAGE_KEY)
             localStorage.removeItem(STORAGE_OWNER_KEY)
             localStorage.removeItem(PENDING_DELTA_KEY)
@@ -247,6 +275,7 @@ export function useGamePersistence() {
         } else {
             pendingDelta = readPendingDelta()
             unconfirmedSync = readUnconfirmedSync()
+            cloudUnread = localStorage.getItem(CLOUD_UNREAD_KEY) === '1'
             const stored = localStorage.getItem(STORAGE_KEY)
             if (stored) {
                 try {
@@ -264,10 +293,22 @@ export function useGamePersistence() {
             }
         }
 
-        if (userId) await syncFromCloud(userId)
-
         loadedUserId.value = userId
         isLoaded.value = true
+        cloudWaitUntil = Date.now() + CLOUD_WAIT_MS
+        await waitForCloud(userId)
+    }
+
+    // Reads the cloud if that has not worked yet (e.g. launched offline). Only the first few seconds
+    // after loading hold up the page; later attempts run in the background.
+    const waitForCloud = async (userId: string | null) => {
+        if (userId && !cloudLoaded.value) {
+            const sync = syncFromCloud(userId)
+            const waitMs = cloudWaitUntil - Date.now()
+            if (waitMs > 0) await Promise.race([sync, new Promise(resolve => setTimeout(resolve, waitMs))])
+        }
+        // A game calls loadStats() before it takes its starting difficulty
+        skipGameDifficulty = false
     }
 
     // True when no XP, minutes or sessions are waiting to be added to the cloud totals
@@ -277,8 +318,6 @@ export function useGamePersistence() {
         if (verifiedUserId.value !== userId) return Promise.resolve()
         if (cloudSync?.userId === userId) return cloudSync.promise
 
-        // 只有本機資料確定屬於這個帳號，才把本機的最高分／徽章等跟雲端合併
-        const localIsMine = localStorage.getItem(STORAGE_OWNER_KEY) === userId
         const promise = (async () => {
             // 先補傳上次失敗的場次，接著抓回來的歷史紀錄才會包含它們
             await flushPendingSessions(userId)
@@ -286,7 +325,7 @@ export function useGamePersistence() {
             // them, or it shows up twice; if that fails, keep the local numbers and try again later.
             const isSettled = await sendUnconfirmedSync(userId)
             await Promise.all([
-                isSettled && fetchFromCloud(userId, localIsMine),
+                isSettled && fetchFromCloud(userId),
                 fetchSessionHistory(userId)
             ])
             // A game played after launching offline has not been sent yet: the cloud row was not
@@ -297,6 +336,15 @@ export function useGamePersistence() {
         })
         cloudSync = { userId, promise }
         return promise
+    }
+
+    // The local streak only counts the days this device knows about. If the cloud's streak reaches the
+    // day before it (or overlaps it), they are one streak.
+    const joinStreaks = (local: GameStats, cloudStreak: number, cloudDate: string): number => {
+        if (!cloudDate) return local.currentStreak
+        const daysSinceCloud = diffDateKeys(cloudDate, local.lastPlayedDate)
+        if (daysSinceCloud > local.currentStreak) return local.currentStreak
+        return Math.max(local.currentStreak, cloudStreak + daysSinceCloud)
     }
 
     // 以雲端資料列為準更新本機；累計值要再加上還沒送出的增量，
@@ -328,29 +376,32 @@ export function useGamePersistence() {
             totalXP: (data.total_xp || 0) + pendingDelta.xp,
             totalSessions: (data.total_sessions || 0) + pendingDelta.sessions,
             lastPlayedDate: localIsNewer ? local.lastPlayedDate : data.last_played_date || '',
-            currentStreak: localIsNewer ? local.currentStreak : data.current_streak || 0,
+            currentStreak: localIsNewer ? joinStreaks(local, data.current_streak || 0, cloudDate) : data.current_streak || 0,
             achievements
         }
 
-        // 能力難度：雲端的值比本機新才採用，否則保留本機（例如離線玩完、還沒送上去的那一局）
+        // 能力難度：雲端的值比本機新才採用，否則保留本機（例如離線玩完、還沒送上去的那一局）。
+        // 這台裝置還沒讀過雲端時一律採用雲端的值，本機的只是從 1 開始的暫時值。
         if (data.difficulty_level != null) {
             const cloudTime = Date.parse(data.difficulty_updated_at ?? '') || 0
             const localTime = Date.parse(stats.value.difficultyUpdatedAt ?? '') || 0
-            if (stats.value.difficultyLevel == null || cloudTime > localTime) {
+            if (cloudUnread || stats.value.difficultyLevel == null || cloudTime > localTime) {
                 stats.value.difficultyLevel = clampDifficultyLevel(data.difficulty_level)
                 stats.value.difficultyUpdatedAt = data.difficulty_updated_at ?? undefined
+                skipGameDifficulty = cloudUnread
             }
         }
     }
 
     // 回傳 true 代表雲端還沒有這個帳號的資料列（新帳號）
-    const fetchFromCloud = async (userId: string, keepLocalBest: boolean): Promise<boolean> => {
+    const fetchFromCloud = async (userId: string): Promise<boolean> => {
         const isSameAccount = trackAccount(userId)
         try {
             const { data, error } = await supabase
                 .from('game_stats')
                 .select(`*`)
                 .eq('user_id', userId)
+                .abortSignal(requestTimeout())
                 .single()
 
             if (!isSameAccount()) return false
@@ -361,7 +412,9 @@ export function useGamePersistence() {
             cloudLoaded.value = true
 
             if (data) {
-                applyCloudRow(data, keepLocalBest)
+                // 只有本機資料確定屬於這個帳號，才把本機的最高分／徽章等跟雲端合併。
+                // Checked now, not before the request: a game may have been saved in the meantime.
+                applyCloudRow(data, localStorage.getItem(STORAGE_OWNER_KEY) === userId)
             } else {
                 // 雲端還沒有資料列：本機現有的累計（這個帳號還沒同步上去的）
                 // 全部算作待上傳的增量，第一次存檔時一次加上去。
@@ -371,6 +424,7 @@ export function useGamePersistence() {
                     sessions: stats.value.totalSessions
                 }
             }
+            cloudUnread = false
             persistLocal()
             return !data
         } catch (e) {
@@ -389,6 +443,7 @@ export function useGamePersistence() {
                 .eq('user_id', userId)
                 .order('created_at', { ascending: false })
                 .limit(50) // 增加抓取量以利趨勢計算
+                .abortSignal(requestTimeout())
 
             if (!isSameAccount()) return
             if (error) throw error
@@ -414,7 +469,7 @@ export function useGamePersistence() {
     // 寫入一筆場次；id 已存在（重送撞主鍵）也算成功
     const uploadSession = async (row: PendingSession): Promise<boolean> => {
         try {
-            const { error } = await supabase.from('game_sessions').insert(row)
+            const { error } = await supabase.from('game_sessions').insert(row).abortSignal(requestTimeout())
             if (error && error.code !== UNIQUE_VIOLATION) throw error
             return true
         } catch (e) {
@@ -573,9 +628,9 @@ export function useGamePersistence() {
         const { p_sync_id, ...withoutSyncId } = sync
         const { p_difficulty_level, p_difficulty_updated_at, ...withoutDifficulty } = withoutSyncId
 
-        let result = await supabase.rpc('increment_stats', sync)
-        if (result.error?.code === FUNCTION_NOT_FOUND) result = await supabase.rpc('increment_stats', withoutSyncId)
-        if (result.error?.code === FUNCTION_NOT_FOUND) result = await supabase.rpc('increment_stats', withoutDifficulty)
+        let result = await supabase.rpc('increment_stats', sync).abortSignal(requestTimeout())
+        if (result.error?.code === FUNCTION_NOT_FOUND) result = await supabase.rpc('increment_stats', withoutSyncId).abortSignal(requestTimeout())
+        if (result.error?.code === FUNCTION_NOT_FOUND) result = await supabase.rpc('increment_stats', withoutDifficulty).abortSignal(requestTimeout())
         return result
     }
 
@@ -740,6 +795,7 @@ export function useGamePersistence() {
 
     // 純本地狀態異動；由呼叫端統一呼叫 saveStats() 持久化
     const setDifficultyLevel = (level: number) => {
+        if (skipGameDifficulty) return
         stats.value.difficultyLevel = clampDifficultyLevel(level)
         stats.value.difficultyUpdatedAt = new Date().toISOString()
     }
@@ -774,6 +830,7 @@ export function useGamePersistence() {
         stats.value = createEmptyStats()
         pendingDelta = createEmptyDelta()
         unconfirmedSync = null
+        cloudUnread = false
         // 只清本機。雲端改成累加後，這裡不需要也不應該再寫雲端。
         if (typeof window !== 'undefined') persistLocal()
         // 清掉載入旗標，下一位登入的使用者才會真的重新向雲端拉資料
