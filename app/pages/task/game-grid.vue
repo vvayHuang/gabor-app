@@ -233,7 +233,22 @@ interface SessionResult {
     elapsedMs: number;
 }
 
+// Time away from the app (in the background or on another tab) is not training time: move the
+// start of the game and of the current question forward by it, as if the clock had stopped.
+let awaySince: number | null = null;
+const excludeTimeAway = () => {
+    const now = Date.now();
+    if (awaySince !== null) {
+        const away = now - awaySince;
+        gameState.state.session.startTime += away;
+        // A question that opened while away starts now, not in the future
+        clickStartTime.value = Math.min(now, clickStartTime.value + away);
+    }
+    awaySince = document.hidden ? now : null;
+};
+
 const takeResultSnapshot = (): SessionResult => {
+    excludeTimeAway(); // the game can also end on a hidden tab
     const session = gameState.state.session;
     return {
         score: session.score,
@@ -662,6 +677,9 @@ onMounted(async () => {
     };
     window.addEventListener('resize', resizeHandler);
 
+    document.addEventListener('visibilitychange', excludeTimeAway);
+    excludeTimeAway(); // the page may have been opened on a hidden tab
+
     await startNewGame();
 });
 
@@ -682,6 +700,7 @@ onUnmounted(() => {
         window.removeEventListener('resize', resizeHandler);
         resizeHandler = null;
     }
+    document.removeEventListener('visibilitychange', excludeTimeAway);
 
     // GSAP 不會因為元件卸載就停止動畫，殘留的 tween 會繼續在脫離 DOM 的節點上執行。
     const animatedTargets = [
