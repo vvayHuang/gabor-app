@@ -96,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { useRouter, useRoute } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { gsap } from 'gsap';
 import { Capacitor } from '@capacitor/core';
@@ -110,7 +110,6 @@ import { useModalDialog } from '~/composables/useModalDialog';
 import type { GaborParams } from '~/types/gabor';
 
 const router = useRouter();
-const route = useRoute();
 
 // --- Composables ---
 const gameState = useGameState();

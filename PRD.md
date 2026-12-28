@@ -69,7 +69,7 @@ index（啟動動畫）→ login（Google 登入）→ tutorial（首次教學�
 
 ### 5.5 不可破壞的技術限制
 - `GaborCanvas.vue` 必須用原生 Canvas `ImageData` / `putImageData`，不可改成 p5.js，維持 60 FPS。
-- p5.js 只用於裝飾背景（AuthFlowField / TidalWaves / TimeSphere）。
+- p5.js 只用於裝飾背景（AuthFlowField / TidalWaves）。
 - iOS OAuth：implicit flow、`gaborapp://login-callback`，回呼後 `setSession` 再以 `router.push` 換頁 —— 不要動。不要改回硬跳轉、不要手寫 auth cookie；`capacitor.config.json` 的 `CapacitorCookies` 與原生專案的 `SceneDelegate` 都不能拿掉（B06–B08）。
 - 設計系統：只用 `main.css` 既有 MD3 token，不新增顏色；按鈕 `rounded-full`、卡片 `rounded-2xl`。
 

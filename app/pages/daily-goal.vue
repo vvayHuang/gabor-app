@@ -63,13 +63,11 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
-import { useRouter } from 'vue-router';
 import gsap from 'gsap';
 import { useGameState } from '~/composables/useGameState';
 import { useGamePersistence } from '~/composables/useGamePersistence';
 import { useAudio } from '~/composables/useAudio';
 
-const router = useRouter();
 const analysisView = ref<HTMLElement | null>(null);
 
 const gameState = useGameState();

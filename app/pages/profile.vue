@@ -137,10 +137,6 @@ const isUnlocked = (ach: any) => {
     return ach.check(persistence.stats.value);
 };
 
-const unlockedCount = computed(() => {
-    return achievements.filter(isUnlocked).length;
-});
-
 onMounted(() => {
     // 使用並行執行 (Parallel)，確保統計數據與使用者資訊同時開始抓取
     Promise.all([

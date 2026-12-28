@@ -28,7 +28,7 @@ E2E tests live in `e2e/` (`playwright.config.ts`; Chromium at 1280×800 and 375�
 ### Rendering: two deliberately separate systems
 
 - **`app/components/GaborCanvas.vue`** — the core training stimulus. Must use native Canvas `ImageData`/`putImageData` pixel operations (`getContext('2d', { willReadFrequently: true })`, building `ImageData` directly, avoiding readback). This is a hard constraint carried over from a past performance rewrite — do not replace it with p5.js or anything that reintroduces canvas readback warnings or drops below 60 FPS.
-- **`app/components/AuthFlowField.vue` / `TidalWaves.vue` / `TimeSphere.vue`** — decorative generative-art backgrounds using p5.js (Perlin noise, flowing/organic shapes). p5.js is for decoration only, never for the core Gabor patch rendering.
+- **`app/components/AuthFlowField.vue` / `TidalWaves.vue`** — decorative generative-art backgrounds using p5.js (Perlin noise, flowing/organic shapes). p5.js is for decoration only, never for the core Gabor patch rendering.
 
 ### Game/difficulty engine (`app/composables/useGameState.ts`)
 

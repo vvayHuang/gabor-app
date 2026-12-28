@@ -2,7 +2,6 @@ import { ref } from 'vue';
 import { useAppSettings } from './useAppSettings';
 
 // Singleton Audio State
-const isSoundEnabled = ref(true);
 const ambientSource = ref<AudioBufferSourceNode | null>(null);
 const ambientFoamSource = ref<AudioBufferSourceNode | null>(null);
 const ambientGain = ref<GainNode | null>(null);
