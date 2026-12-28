@@ -1,9 +1,21 @@
 <script setup lang="ts">
 import { useGamePersistence } from '~/composables/useGamePersistence';
-import { computed, onMounted } from 'vue';
-import { localDateKey } from '~/utils/date';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { diffDateKeys, localDateKey } from '~/utils/date';
 
 const persistence = useGamePersistence();
+
+// The page can stay open past midnight (the app sits in the background), so check the date again
+// on return. Everything below that depends on today follows this value.
+const today = ref(localDateKey());
+const refreshToday = () => { today.value = localDateKey(); };
+
+// The saved streak only changes when a game ends. Until then a missed day has to be noticed here:
+// the streak is still alive if the last game was today or yesterday.
+const activeStreak = computed(() => {
+    const { currentStreak, lastPlayedDate } = persistence.stats.value;
+    return lastPlayedDate && diffDateKeys(lastPlayedDate, today.value) <= 1 ? currentStreak : 0;
+});
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -11,9 +23,9 @@ const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 // 日期用本地時區的 key，和每日徽章一致（見 utils/date.ts）。
 // recentSessions 最多 50 局，一週超過 50 局時最早幾天會算不到。
 const accuracyTrend = computed(() => {
-    const today = new Date();
+    const [year, month, day] = today.value.split('-').map(Number);
     const days = Array.from({ length: 7 }, (_, i) => {
-        const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));
+        const date = new Date(year!, month! - 1, day! - (6 - i));
         return { key: localDateKey(date), label: i === 6 ? '今天' : WEEKDAY_LABELS[date.getDay()]! };
     });
 
@@ -37,7 +49,12 @@ const accuracyTrend = computed(() => {
 });
 
 onMounted(async () => {
+    document.addEventListener('visibilitychange', refreshToday);
     await persistence.loadStats();
+});
+
+onUnmounted(() => {
+    document.removeEventListener('visibilitychange', refreshToday);
 });
 </script>
 
@@ -52,14 +69,14 @@ onMounted(async () => {
                     <!-- 1. Current Streak (Large Text) -->
                     <div class="space-y-2">
                         <div class="flex items-end space-x-4">
-                            <h3 class="display-lg-emphasis text-primary">{{ persistence.stats.value.currentStreak }}</h3>
+                            <h3 class="display-lg-emphasis text-primary">{{ activeStreak }}</h3>
                             <span class="title-lg-emphasis text-primary">連續達成天數</span>
                         </div>
                     </div>
 
                     <!-- 2. Activity Calendar -->
                     <div class="space-y-4">
-                        <Calendar :achievements="persistence.stats.value.achievements" />
+                        <Calendar :key="today" :achievements="persistence.stats.value.achievements" />
                     </div>
                 </div>
 
