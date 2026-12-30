@@ -314,7 +314,7 @@ Way 的決定（2026-10-14）：訪客模式與 Apple 登入都做；訓練提�
 | R03 | 訪客模式：登入頁加「先不登入」，未登入可完整遊玩（資料只存本機），之後登入時沿用現有規則合併 | 準則 5.1.1：核心功能不需帳號時不應強制登入；也方便審核 | 🔶 已做，見下方 |
 | R04 | Sign in with Apple（Web 與 iOS），沿用 Google 的 implicit flow 與 `gaborapp://login-callback` | 準則 4.8：提供第三方登入時必須同時提供 Apple 登入 | 待做（需 Way 在 Apple Developer 與 Supabase 後台設定） |
 | R05 | App 內刪除帳號：刪除 auth 使用者與 `game_stats`、`game_sessions`，並清空本機資料 | 準則 5.1.1(v) | 🔶 已做並套用 migration，見下方；待實際刪除測試 |
-| R06 | 隱私權政策（與服務條款）：公開網址，登入頁與設定頁可連到；設定頁「聯絡我們」改為開啟 email 或支援網頁（Way，2026-10-14），與 App Store Connect 的支援網址共用 | App Store Connect 必填；登入頁已提到但沒有連結 | 🔶 已部署到 `gabor-patch.vercel.app`，App 內連結已做，見下方；待補聯絡信箱 |
+| R06 | 隱私權政策（與服務條款）：公開網址，登入頁與設定頁可連到；設定頁「聯絡我們」改為開啟 email 或支援網頁（Way，2026-10-14），與 App Store Connect 的支援網址共用 | App Store Connect 必填；登入頁已提到但沒有連結 | 🔶 已部署到 `gabor-patch.vercel.app`，App 內連結已做，見下方；聯絡信箱已補，待重新部署 |
 | R07 | App 顯示名稱與 Bundle ID（原為 `gabor-app`／`gabor.app`，Bundle ID 第一次上傳後不能改） | 上架必填 | 🔶 已改為「小波」（英文 Wavelet）／`online.vvayhuang.wavelet`，模擬器建置與啟動成功，支援頁已重新部署；App 內 Logo、側邊欄圖示與 favicon 已換新圖像，見下方 |
 | R08 | 後台設定：Google OAuth 同意畫面發布為正式版、Supabase 方案（免費方案閒置一週會暫停）、App Store Connect 資料（截圖、描述、隱私問卷、審核備註） | 審核人員需能登入；上線後服務需持續可用 | ⏸ 請 Way 手動處理 |
 
@@ -358,7 +358,7 @@ Way 的決定（2026-10-14）：訪客模式與 Apple 登入都做；訓練提�
 - [x] 三個靜態頁在 375×812 淺色／深色無水平捲動（本機 `python3 -m http.server` 預覽）
 - [x] 設定頁 375×812 淺色、桌機深色：三列樣式與原本「聯絡我們」一致，連結正確；登入頁輸出的 HTML 含兩個連結；型別檢查在修改的檔案沒有錯誤
 - [x] 部署到 Vercel（2026-10-15，team `vvayhuangs-projects` 的新專案 `gabor-patch`，以檔案直接上傳、未連 Git，production）：`https://gabor-patch.vercel.app` 的 `/`、`/privacy`、`/terms` 皆回 200、不需登入，內容與 `site/` 完全相同。之後修改內容要重新部署
-- [ ] 補上聯絡信箱
+- [x] 補上聯絡信箱（2026-12-30）：三頁皆為 `jyunwayhuang+app@gmail.com`，`mailto:` 連結的加號編碼為 `%2B`；`gabor-patch` 需重新部署後線上才會更新
 - [ ] 登入頁的連結外觀（瀏覽器已登入會被導走，未實際看到畫面）；iOS 實機點連結會開 Safari
 - 政策與條款的適用範圍包含 iOS App 與網頁版（2026-10-15，Way 同意）：開頭註明兩者並附網頁版網址，「本 App」改為「本服務」，補上網頁版資料存在瀏覽器、可清除網站資料的說明。網頁版的登入頁與設定頁和 App 是同一份程式碼，R06 的連結會在 push 後隨網頁版自動部署出現。
 - 注意：R04 加上 Apple 登入後，隱私權政策與服務條款要補上 Apple 登入的說明。
